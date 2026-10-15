@@ -23,4 +23,7 @@
     <!-- Loxy power menu "slide" style. -->
     <string name="loxy_power_slide_to_power_off">slide to power off</string>
     <string name="loxy_power_cancel">Cancel</string>
+    <!-- Loxy lock-screen app shortcuts (quick affordances). -->
+    <string name="loxy_lock_app_shortcut_1">App shortcut 1</string>
+    <string name="loxy_lock_app_shortcut_2">App shortcut 2</string>
 </resources>

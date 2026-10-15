@@ -41,6 +41,8 @@ interface KeyguardDataQuickAffordanceModule {
             quickAccessWallet: QuickAccessWalletKeyguardQuickAffordanceConfig,
             qrCodeScanner: QrCodeScannerKeyguardQuickAffordanceConfig,
             videoCamera: VideoCameraQuickAffordanceConfig,
+            loxyApp1: com.android.systemui.loxy.lockscreen.LoxyAppShortcut1QuickAffordanceConfig,
+            loxyApp2: com.android.systemui.loxy.lockscreen.LoxyAppShortcut2QuickAffordanceConfig,
         ): Set<KeyguardQuickAffordanceConfig> {
             return setOf(
                 camera,
@@ -51,6 +53,9 @@ interface KeyguardDataQuickAffordanceModule {
                 quickAccessWallet,
                 qrCodeScanner,
                 videoCamera,
+                // Loxy: "open an app" shortcuts for the two bottom slots.
+                loxyApp1,
+                loxyApp2,
             )
         }
     }

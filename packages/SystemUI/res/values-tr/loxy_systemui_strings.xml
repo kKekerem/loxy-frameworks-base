@@ -21,4 +21,6 @@
     <string name="loxy_power_safe_mode">Güvenli mod</string>
     <string name="loxy_power_slide_to_power_off">kapatmak için kaydırın</string>
     <string name="loxy_power_cancel">İptal</string>
+    <string name="loxy_lock_app_shortcut_1">Uygulama kısayolu 1</string>
+    <string name="loxy_lock_app_shortcut_2">Uygulama kısayolu 2</string>
 </resources>
