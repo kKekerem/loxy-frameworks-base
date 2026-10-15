@@ -38,7 +38,7 @@ import kotlinx.coroutines.flow.callbackFlow
  * stored in [settingKey] as a flattened activity component ("pkg/.Activity") or a package name
  * (its launcher activity is used). Unset or not installed: the shortcut is hidden.
  *
- * Two instances exist ([LoxyAppShortcut1QuickAffordanceConfig], [LoxyAppShortcut2...]) so both
+ * Two instances exist (LoxyAppShortcut1QuickAffordanceConfig and ...2...) so both
  * bottom slots can hold a different app. Slot assignment uses the stock affordance selection
  * (CustomizationProvider "selections", slot ids "bottom_start" / "bottom_end").
  */
