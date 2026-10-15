@@ -132,6 +132,9 @@ import com.android.systemui.display.shared.model.DisplayWindowProperties;
 import com.android.systemui.globalactions.domain.interactor.GlobalActionsInteractor;
 import com.android.systemui.globalactions.shared.model.GlobalActionType;
 import com.android.systemui.globalactions.shared.model.GlobalActionsEvent;
+import com.android.systemui.loxy.LoxyMaterials;
+import com.android.systemui.loxy.LoxyPrefs;
+import com.android.systemui.loxy.power.LoxyPowerMenu;
 import com.android.systemui.plugins.ActivityStarter;
 import com.android.systemui.deviceentry.domain.interactor.DeviceEntryInteractor;
 import com.android.systemui.plugins.GlobalActions.GlobalActionsManager;
@@ -163,6 +166,9 @@ import dagger.Lazy;
 import dagger.assisted.Assisted;
 import dagger.assisted.AssistedFactory;
 import dagger.assisted.AssistedInject;
+
+import com.loxy.common.LoxyKeys;
+import com.loxy.common.LoxyMaterial;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -305,6 +311,8 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
 
     private boolean mKeyguardShowing = false;
     private boolean mDeviceProvisioned = false;
+    // Loxy: custom power menu for POWER_MENU_STYLE slide|side (null when not showing).
+    @Nullable private LoxyPowerMenu mLoxyPowerMenu;
     private ToggleState mAirplaneState = ToggleState.Off;
     private boolean mIsWaitingForEcmExit = false;
     private int mDialogPressDelay = DIALOG_PRESS_DELAY; // ms
@@ -465,6 +473,9 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
                         mUiEventLogger.log(GlobalActionsEvent.GA_CLOSE_TIMEOUT);
                         // fallthrough
                     case MESSAGE_DISMISS:
+                        if (mLoxyPowerMenu != null) {
+                            mLoxyPowerMenu.dismiss();
+                        }
                         if (mDelegate != null) {
                             if (SYSTEM_DIALOG_REASON_DREAM.equals(msg.obj)) {
                                 // Hide instantly.
@@ -556,6 +567,11 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
             @Nullable Expandable expandable, int displayId) {
         mKeyguardShowing = keyguardShowing;
         mDeviceProvisioned = isDeviceProvisioned;
+        if (mLoxyPowerMenu != null && mLoxyPowerMenu.isShowing()) {
+            mWindowManagerFuncs.onGlobalActionsShown();
+            mLoxyPowerMenu.dismiss();
+            return;
+        }
         if (mDelegate != null && mDelegate.isShowing()) {
             // In order to force global actions to hide on the same affordance press, we must
             // register a call to onGlobalActionsShown() first to prevent the default actions
@@ -587,6 +603,9 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
     ) {
         mKeyguardShowing = keyguardShowing;
         mDeviceProvisioned = isDeviceProvisioned;
+        if (mLoxyPowerMenu != null && mLoxyPowerMenu.isShowing()) {
+            return;
+        }
         if (mDelegate == null || !mDelegate.isShowing()) {
             handleShow(expandable, displayId);
         }
@@ -601,6 +620,9 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
     }
 
     private void handleShow(@Nullable Expandable expandable, int displayId) {
+        if (maybeShowLoxyPowerMenu(displayId)) {
+            return;
+        }
         SystemUIDialog dialog = createDialog(displayId);
         prepareDialog();
 
@@ -611,6 +633,15 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
             attrs.flags |= WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
             attrs.setBlurBehindRadius(mContext.getResources().getDimensionPixelSize(
                     com.android.systemui.res.R.dimen.global_actions_blur_radius));
+        }
+        // Loxy: POWER material (scrim strength and, for glass, backdrop blur).
+        if (LoxyPrefs.material(mContext, LoxyMaterial.POWER) != null) {
+            attrs.dimAmount = LoxyMaterials.dimAmount(LoxyMaterial.POWER, attrs.dimAmount);
+            if (LoxyMaterials.wantsBackdropBlur(LoxyMaterial.POWER)) {
+                attrs.flags |= WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
+                attrs.setBlurBehindRadius(LoxyMaterials.blurRadiusPx(LoxyMaterial.POWER,
+                        attrs.getBlurBehindRadius()));
+            }
         }
         dialog.getWindow().setAttributes(attrs);
         // Don't acquire soft keyboard focus, to avoid destroying state when capturing bugreports
@@ -776,6 +807,11 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
             }
         }
 
+        // Loxy: advanced restart targets (POWER_ADVANCED).
+        if (LoxyPrefs.getBool(mContext, LoxyKeys.POWER_ADVANCED, false)) {
+            addLoxyAdvancedActions(tempActions);
+        }
+
         // replace power and restart with a single power options action, if needed
         if (tempActions.contains(shutdownAction) && tempActions.contains(restartAction)
                 && tempActions.size() > getMaxShownPowerItems()) {
@@ -917,6 +953,127 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
 
     private boolean isTv() {
         return mIsTv;
+    }
+
+    /**
+     * Loxy: shows the custom power menu when POWER_MENU_STYLE is "slide" or "side".
+     *
+     * @return true when the Loxy menu handled the request.
+     */
+    private boolean maybeShowLoxyPowerMenu(int displayId) {
+        final String style = LoxyPrefs.getString(mContext, LoxyKeys.POWER_MENU_STYLE,
+                LoxyPowerMenu.STYLE_PILLS);
+        if (!LoxyPowerMenu.isCustomStyle(style)) {
+            return false;
+        }
+        try {
+            final Context context = getContextForDisplay(displayId);
+            initDialogItems();
+            final List<LoxyPowerMenu.Entry> entries = new ArrayList<>();
+            addLoxyEntries(context, entries, mPowerItems);
+            addLoxyEntries(context, entries, mItems);
+            addLoxyEntries(context, entries, mOverflowItems);
+            if (entries.isEmpty()) {
+                return false;
+            }
+            mLoxyPowerMenu = new LoxyPowerMenu(context, style, entries, () -> {
+                mLoxyPowerMenu = null;
+                mUiEventLogger.log(GlobalActionsEvent.GA_POWER_MENU_CLOSE);
+                mWindowManagerFuncs.onGlobalActionsHidden();
+                mInteractor.onDismissed();
+            });
+            mLoxyPowerMenu.show();
+            mWindowManagerFuncs.onGlobalActionsShown();
+            mUiEventLogger.log(GlobalActionsEvent.GA_POWER_MENU_OPEN);
+            mInteractor.onShown();
+            return true;
+        } catch (RuntimeException e) {
+            Log.e(TAG, "Loxy power menu failed, falling back to AOSP", e);
+            mLoxyPowerMenu = null;
+            return false;
+        }
+    }
+
+    private void addLoxyEntries(Context context, List<LoxyPowerMenu.Entry> out,
+            List<Action> actions) {
+        for (Action action : actions) {
+            if (action instanceof PowerOptionsAction || !(action instanceof SinglePressAction)) {
+                continue;
+            }
+            final CharSequence label;
+            if (action.getMessage() != null) {
+                label = action.getMessage();
+            } else if (action.getMessageResId() != 0) {
+                label = context.getString(action.getMessageResId());
+            } else {
+                label = "";
+            }
+            final int kind = action instanceof ShutDownAction ? LoxyPowerMenu.KIND_POWER_OFF
+                    : action instanceof RestartAction ? LoxyPowerMenu.KIND_RESTART
+                    : LoxyPowerMenu.KIND_OTHER;
+            out.add(new LoxyPowerMenu.Entry(action.getIcon(context), label, kind,
+                    action::onPress));
+        }
+    }
+
+    /** Loxy: POWER_ADVANCED restart targets. */
+    private void addLoxyAdvancedActions(List<Action> actions) {
+        actions.add(new LoxyAdvancedAction(
+                com.android.systemui.res.R.drawable.ic_global_actions_restart,
+                mContext.getString(com.android.systemui.res.R.string.loxy_power_restart_recovery),
+                () -> loxyReboot(PowerManager.REBOOT_RECOVERY)));
+        actions.add(new LoxyAdvancedAction(
+                com.android.systemui.res.R.drawable.ic_global_actions_restart,
+                mContext.getString(
+                        com.android.systemui.res.R.string.loxy_power_restart_bootloader),
+                () -> loxyReboot("bootloader")));
+        actions.add(new LoxyAdvancedAction(
+                com.android.systemui.res.R.drawable.ic_settings_power,
+                mContext.getString(com.android.systemui.res.R.string.loxy_power_restart_systemui),
+                () -> android.os.Process.killProcess(android.os.Process.myPid())));
+        actions.add(new LoxyAdvancedAction(
+                com.android.systemui.res.R.drawable.ic_global_actions_lockdown,
+                mContext.getString(com.android.systemui.res.R.string.loxy_power_safe_mode),
+                () -> mWindowManagerFuncs.reboot(true /* safeMode */)));
+    }
+
+    private void loxyReboot(String reason) {
+        final PowerManager pm = mContext.getSystemService(PowerManager.class);
+        if (pm == null) {
+            return;
+        }
+        // PowerManager#reboot does not return on success; keep it off the main thread.
+        mBackgroundExecutor.execute(() -> {
+            try {
+                pm.reboot(reason);
+            } catch (RuntimeException e) {
+                Log.e(TAG, "Loxy reboot to " + reason + " failed", e);
+            }
+        });
+    }
+
+    private final class LoxyAdvancedAction extends SinglePressAction {
+        private final Runnable mRunnable;
+
+        LoxyAdvancedAction(int iconResId, CharSequence label, Runnable runnable) {
+            super(iconResId, null, label);
+            mRunnable = runnable;
+        }
+
+        @Override
+        public void onPress() {
+            mRunnable.run();
+        }
+
+        @Override
+        public boolean showDuringKeyguard() {
+            return true;
+        }
+
+        @Override
+        public boolean showBeforeProvisioning() {
+            return true;
+        }
     }
 
     private final class PowerOptionsAction extends SinglePressAction {

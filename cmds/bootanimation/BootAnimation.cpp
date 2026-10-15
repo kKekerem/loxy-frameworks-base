@@ -86,6 +86,7 @@ static constexpr const char* PRODUCT_USERSPACE_REBOOT_ANIMATION_FILE = "/product
 static constexpr const char* OEM_USERSPACE_REBOOT_ANIMATION_FILE = "/oem/media/userspace-reboot.zip";
 static constexpr const char* SYSTEM_USERSPACE_REBOOT_ANIMATION_FILE = "/system/media/userspace-reboot.zip";
 
+static const char LOXY_CUSTOM_BOOTANIMATION_FILE[] = "/data/misc/bootanim/loxy/bootanimation.zip";
 static const char BOOTANIM_DATA_DIR_PATH[] = "/data/misc/bootanim";
 static const char BOOTANIM_TIME_DIR_NAME[] = "time";
 static const char BOOTANIM_TIME_DIR_PATH[] = "/data/misc/bootanim/time";
@@ -683,8 +684,32 @@ void BootAnimation::findBootAnimationFile() {
     } else if (mShuttingDown) {
         findBootAnimationFileInternal(shutdownFiles);
     } else {
-        findBootAnimationFileInternal(bootFiles);
+        // Loxy OS: a user selected boot animation (Settings > Loxy UI > Boot)
+        // is staged in /data/misc/bootanim/loxy/. It is only used when it is a
+        // readable zip with a desc.txt; anything else falls back to the system
+        // animation so a broken file can never cause a boot loop.
+        if (!isUsableLoxyAnimation(LOXY_CUSTOM_BOOTANIMATION_FILE) ||
+                !findBootAnimationFileInternal({LOXY_CUSTOM_BOOTANIMATION_FILE})) {
+            findBootAnimationFileInternal(bootFiles);
+        }
     }
+}
+
+bool BootAnimation::isUsableLoxyAnimation(const char* path) {
+    if (access(path, R_OK) != 0) {
+        return false;
+    }
+    ZipFileRO* zip = ZipFileRO::open(path);
+    if (zip == nullptr) {
+        SLOGW("Loxy: custom boot animation %s is not a valid zip, ignoring", path);
+        return false;
+    }
+    const bool ok = zip->findEntryByName("desc.txt") != nullptr;
+    delete zip;
+    if (!ok) {
+        SLOGW("Loxy: custom boot animation %s has no desc.txt, ignoring", path);
+    }
+    return ok;
 }
 
 GLuint compileShader(GLenum shaderType, const GLchar *source) {

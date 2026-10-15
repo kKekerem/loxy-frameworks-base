@@ -27,6 +27,7 @@ import androidx.activity.ComponentDialog
 import com.android.app.tracing.coroutines.coroutineScopeTraced
 import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.lifecycle.repeatWhenAttached
+import com.android.systemui.loxy.volume.LoxyVolumeDialog
 import com.android.systemui.res.R
 import com.android.systemui.volume.Events
 import com.android.systemui.volume.dialog.dagger.factory.VolumeDialogComponentFactory
@@ -68,7 +69,8 @@ constructor(
                 }
             if (isVolumeDialogVertical) {
                 setLayout(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT)
-                setGravity(Gravity.END)
+                // Loxy: VOLUME_POSITION=left docks the dialog on the left edge.
+                setGravity(if (LoxyVolumeDialog.isLeft(context)) Gravity.START else Gravity.END)
             } else {
                 setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 setGravity(Gravity.TOP or Gravity.END)

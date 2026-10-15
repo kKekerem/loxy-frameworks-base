@@ -311,6 +311,9 @@
     <uses-permission android:name="android.permission.OBSERVE_GRANT_REVOKE_PERMISSIONS" />
     <!-- For handling silent audio recordings -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_ROUTING" />
+    <!-- Loxy: advanced power menu (restart to recovery / bootloader). -->
+    <uses-permission android:name="android.permission.REBOOT" />
+    <uses-permission android:name="android.permission.RECOVERY" />
     <!-- For asking AudioManager audio information -->
     <uses-permission android:name="android.permission.QUERY_AUDIO_STATE"/>
 

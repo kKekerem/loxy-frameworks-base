@@ -39,6 +39,7 @@ import com.android.compose.modifiers.thenIf
 import com.android.systemui.brightness.ui.compose.BrightnessSliderContainer
 import com.android.systemui.brightness.ui.compose.ContainerColors
 import com.android.systemui.compose.modifiers.sysuiResTag
+import com.android.systemui.loxy.rememberLoxyString
 import com.android.systemui.media.remedia.ui.compose.Media
 import com.android.systemui.media.remedia.ui.compose.MediaPresentationStyle
 import com.android.systemui.qs.composefragment.ui.GridAnchor
@@ -46,6 +47,7 @@ import com.android.systemui.qs.panels.ui.compose.TileGrid
 import com.android.systemui.qs.shared.ui.QuickSettings.Elements
 import com.android.systemui.qs.ui.viewmodel.QuickSettingsContainerViewModel
 import com.android.systemui.res.R
+import com.loxy.common.LoxyKeys
 import kotlinx.coroutines.flow.filterNotNull
 
 @Composable
@@ -139,13 +141,16 @@ private fun QuickSettingsPanelLayout(
     mediaInRow: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    // Loxy: QS_SLIDER_POSITION "bottom" moves the brightness slider below the tiles.
+    val sliderAtBottom by rememberLoxyString(LoxyKeys.QS_SLIDER_POSITION, "top")
+    val brightnessLast = sliderAtBottom == "bottom"
     if (mediaInRow) {
         Column(
             verticalArrangement = spacedBy(QuickSettingsShade.Dimensions.VerticalPadding),
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = modifier,
         ) {
-            brightness()
+            if (!brightnessLast) brightness()
             Row(
                 horizontalArrangement = spacedBy(QuickSettingsShade.Dimensions.HorizontalPadding),
                 verticalAlignment = Alignment.CenterVertically,
@@ -153,6 +158,7 @@ private fun QuickSettingsPanelLayout(
                 Box(modifier = Modifier.weight(1f)) { tiles() }
                 Box(modifier = Modifier.weight(1f)) { media() }
             }
+            if (brightnessLast) brightness()
         }
     } else {
         Column(
@@ -160,8 +166,9 @@ private fun QuickSettingsPanelLayout(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = modifier,
         ) {
-            brightness()
+            if (!brightnessLast) brightness()
             tiles()
+            if (brightnessLast) brightness()
             media()
         }
     }

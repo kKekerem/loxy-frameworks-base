@@ -18,12 +18,18 @@ package com.android.systemui.qs.panels.domain.interactor
 
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Background
+import com.android.systemui.loxy.LoxyPrefs
 import com.android.systemui.qs.panels.data.repository.QSColumnsRepository
 import com.android.systemui.shade.domain.interactor.ShadeModeInteractor
 import com.android.systemui.shade.shared.model.ShadeMode
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
+import com.loxy.common.LoxyKeys
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flatMapLatest
@@ -47,5 +53,17 @@ constructor(
                     ShadeMode.Single -> repo.columns
                 }
             }
+            // Loxy: QS_COLUMNS (2..8) overrides the stock column count; 0/unset keeps AOSP.
+            .combine(loxyColumns()) { aosp, loxy -> if (loxy in 2..8) loxy else aosp }
             .stateIn(scope, SharingStarted.WhileSubscribed(), repo.defaultColumns)
+
+    private fun loxyColumns(): Flow<Int> = callbackFlow {
+        val listener =
+            LoxyPrefs.Listener { key ->
+                if (key == LoxyKeys.QS_COLUMNS) trySend(LoxyPrefs.getInt(key, 0))
+            }
+        LoxyPrefs.addListener(listener)
+        trySend(LoxyPrefs.getInt(LoxyKeys.QS_COLUMNS, 0))
+        awaitClose { LoxyPrefs.removeListener(listener) }
+    }
 }

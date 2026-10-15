@@ -18,6 +18,7 @@ package com.android.systemui.shade.ui
 
 import android.content.Context
 import com.android.internal.graphics.ColorUtils
+import com.android.systemui.loxy.LoxyMaterials
 import com.android.systemui.res.R
 
 object ShadeColors {
@@ -31,18 +32,21 @@ object ShadeColors {
      */
     @JvmStatic
     fun shadePanel(context: Context, blurSupported: Boolean, withScrim: Boolean): Int {
-        return if (blurSupported) {
-            if (withScrim) {
-                ColorUtils.compositeColors(
-                    shadePanelStandard(context),
-                    shadePanelScrimBehind(context),
-                )
+        val aosp =
+            if (blurSupported) {
+                if (withScrim) {
+                    ColorUtils.compositeColors(
+                        shadePanelStandard(context),
+                        shadePanelScrimBehind(context),
+                    )
+                } else {
+                    shadePanelStandard(context)
+                }
             } else {
-                shadePanelStandard(context)
+                shadePanelFallback(context)
             }
-        } else {
-            shadePanelFallback(context)
-        }
+        // Loxy: SHADE material (opaque/translucent/transparent/glass) only changes the alpha.
+        return LoxyMaterials.shadePanel(context, aosp, blurSupported)
     }
 
     @JvmStatic

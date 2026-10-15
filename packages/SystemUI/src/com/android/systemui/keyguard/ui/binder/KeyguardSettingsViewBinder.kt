@@ -136,10 +136,28 @@ object KeyguardSettingsViewBinder {
         return disposableHandle
     }
 
-    /** Opens the wallpaper picker screen after the device is unlocked by the user. */
+    /**
+     * Loxy OS: opens Settings > Loxy UI > Lock screen & clock (clock styles, glass
+     * editor, widgets, AOD) after the user unlocks. Falls back to the wallpaper
+     * picker if Settings cannot resolve the Loxy page.
+     */
     private fun navigateToLockScreenSettings(activityStarter: ActivityStarter, view: View) {
+        val loxyIntent =
+            android.content.Intent()
+                .setClassName(
+                    "com.android.settings",
+                    "com.android.settings.Settings\$LoxyDashboardActivity",
+                )
+                .putExtra(
+                    ":settings:show_fragment_args",
+                    android.os.Bundle().apply { putString("loxy_page", "loxy_page_lockscreen") },
+                )
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        val intent =
+            if (loxyIntent.resolveActivity(view.context.packageManager) != null) loxyIntent
+            else WallpaperPickerIntentUtils.getIntent(view.context, LAUNCH_SOURCE_KEYGUARD)
         activityStarter.postStartActivityDismissingKeyguard(
-            WallpaperPickerIntentUtils.getIntent(view.context, LAUNCH_SOURCE_KEYGUARD),
+            intent,
             /* delay= */ 0,
             /* animationController= */ ActivityTransitionAnimator.Controller.fromView(view),
             /* customMessage= */ view.context.getString(R.string.keyguard_unlock_to_customize_ls),

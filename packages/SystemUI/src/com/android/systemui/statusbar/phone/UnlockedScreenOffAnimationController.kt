@@ -102,7 +102,10 @@ constructor(
                         if (dozeParameters.get().isMinModeActive()) {
                             lightRevealScrim.revealEffect = LiftReveal
                         } else {
-                            lightRevealScrim.revealEffect = revealEffect
+                            lightRevealScrim.revealEffect =
+                                com.android.systemui.statusbar.LoxyReveal.forScreenOff(
+                                    lightRevealScrim.context
+                                ) ?: revealEffect
                         }
                         interactionJankMonitor.begin(
                             notifShadeWindowControllerLazy.get().windowRootView,

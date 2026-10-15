@@ -1,0 +1,303 @@
+/*
+ * Copyright (C) 2026 Loxy OS
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.android.systemui.loxy
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.ColorFilter
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PixelFormat
+import android.graphics.Rect
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.drawable.Drawable
+import com.android.internal.graphics.ColorUtils
+import com.loxy.common.LoxyKeys
+import com.loxy.common.LoxyMaterial
+import com.loxy.common.LoxySquircle
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/**
+ * Applies [LoxyMaterial] specs to SystemUI surfaces. All helpers return the stock value when the
+ * Loxy cache is not initialised, so they are safe to call from any AOSP code path.
+ */
+object LoxyMaterials {
+
+    /** Whether this device/session can render cross-window (backdrop) blur at all. */
+    @JvmStatic
+    fun deviceSupportsBlur(): Boolean =
+        com.android.systemui.shared.system.BlurUtils.supportsBlursOnWindows()
+
+    /** True when [surface] is GLASS and the device can actually blur behind it. */
+    @JvmStatic
+    fun wantsBackdropBlur(surface: String): Boolean {
+        val spec = LoxyPrefs.material(surface) ?: return false
+        return spec.material == LoxyMaterial.GLASS && spec.needsBlur() && deviceSupportsBlur()
+    }
+
+    /** Backdrop blur radius in px for [surface] or [fallbackPx] when it has none. */
+    @JvmStatic
+    fun blurRadiusPx(surface: String, fallbackPx: Int): Int {
+        val spec = LoxyPrefs.material(surface) ?: return fallbackPx
+        return if (spec.material == LoxyMaterial.GLASS && spec.needsBlur()) spec.blurRadiusPx
+        else 0
+    }
+
+    /**
+     * Fill alpha 0..255 for [surface]. GLASS on a device that cannot blur falls back to an
+     * "opaque acrylic" fill (constitution: no Gaussian substitute, opaque fallback), so content
+     * always stays readable.
+     */
+    @JvmStatic
+    fun fillAlpha(surface: String): Int {
+        val spec = LoxyPrefs.material(surface) ?: return 255
+        if (spec.material == LoxyMaterial.GLASS && (!spec.needsBlur() || !deviceSupportsBlur())) {
+            return max(spec.fillAlpha, ACRYLIC_FALLBACK_ALPHA)
+        }
+        return spec.fillAlpha.coerceIn(0, 255)
+    }
+
+    /** ~92 % opaque fill used when glass cannot blur. */
+    private const val ACRYLIC_FALLBACK_ALPHA = 235
+
+    /** [color] with its alpha replaced by the surface fill alpha (scaled by its own alpha). */
+    @JvmStatic
+    fun applyFill(surface: String, color: Int): Int {
+        if (LoxyPrefs.material(surface) == null) return color
+        val a = fillAlpha(surface)
+        return ColorUtils.setAlphaComponent(color, a)
+    }
+
+    /** True when an edge highlight (liquid glass) should be drawn for [surface]. */
+    @JvmStatic
+    fun wantsSpecularEdge(surface: String): Boolean {
+        val spec = LoxyPrefs.material(surface) ?: return false
+        return spec.material == LoxyMaterial.GLASS && spec.liquid
+    }
+
+    /**
+     * Shade / QS panel colour. [aospColor] is what [com.android.systemui.shade.ui.ShadeColors]
+     * computed; Loxy only changes its alpha according to the SHADE material.
+     */
+    @JvmStatic
+    fun shadePanel(context: Context, aospColor: Int, blurSupported: Boolean): Int {
+        val spec = LoxyPrefs.material(context, LoxyMaterial.SHADE) ?: return aospColor
+        return when (spec.material) {
+            LoxyMaterial.OPAQUE -> ColorUtils.setAlphaComponent(aospColor, 255)
+            LoxyMaterial.TRANSPARENT -> ColorUtils.setAlphaComponent(aospColor, 0)
+            LoxyMaterial.TRANSLUCENT -> ColorUtils.setAlphaComponent(aospColor, spec.fillAlpha)
+            else -> {
+                if (blurSupported && spec.needsBlur()) {
+                    ColorUtils.setAlphaComponent(aospColor, spec.fillAlpha)
+                } else {
+                    ColorUtils.setAlphaComponent(aospColor, fillAlpha(LoxyMaterial.SHADE))
+                }
+            }
+        }
+    }
+
+    /**
+     * Scales the window blur requested by the expanding shade. Non glass materials do not blur
+     * (the wake-and-unlock blur is left untouched), glass maps the AOSP maximum onto the Loxy
+     * radius.
+     */
+    @JvmStatic
+    fun shadeBlur(blur: Int, aospMaxBlurPx: Float, isWakeAndUnlockBlur: Boolean): Int {
+        if (blur <= 0 || isWakeAndUnlockBlur) return blur
+        val spec = LoxyPrefs.material(LoxyMaterial.SHADE) ?: return blur
+        if (spec.material != LoxyMaterial.GLASS || !spec.needsBlur()) return 0
+        if (aospMaxBlurPx <= 0f) return blur
+        val ratio = (blur / aospMaxBlurPx).coerceIn(0f, 1f)
+        return (ratio * spec.blurRadiusPx).roundToInt()
+    }
+
+    /** Window dim amount (0..1) for full screen surfaces such as the power menu. */
+    @JvmStatic
+    fun dimAmount(surface: String, aospDim: Float): Float {
+        val spec = LoxyPrefs.material(surface) ?: return aospDim
+        return when (spec.material) {
+            LoxyMaterial.OPAQUE -> 0.92f
+            LoxyMaterial.TRANSPARENT -> 0f
+            LoxyMaterial.TRANSLUCENT -> spec.fillAlpha / 255f
+            else -> min(aospDim, max(0.25f, fillAlpha(surface) / 255f * 0.8f))
+        }
+    }
+
+    /** Neutral dark glass tint used by Loxy's own surfaces (power menu buttons, island...). */
+    @JvmStatic
+    fun glassTint(surface: String): Int {
+        val base = Color.rgb(28, 28, 32)
+        return ColorUtils.setAlphaComponent(base, fillAlpha(surface))
+    }
+}
+
+/**
+ * Superellipse (G2) filled shape with an optional 1px specular edge, used for Loxy's own surfaces.
+ * Corners follow [LoxySquircle] (constitution Madde 19).
+ */
+class LoxySquircleDrawable(
+    fillColor: Int,
+    private var radiusPx: Float,
+    private val exponent: Float = LoxySquircle.N_CARD,
+    private var specular: Boolean = false,
+) : Drawable() {
+    private val fill =
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = fillColor
+        }
+    private val edge =
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1f
+        }
+    private val path = Path()
+    private val rect = RectF()
+    private var alphaValue = 255
+
+    fun setFillColor(color: Int) {
+        fill.color = color
+        invalidateSelf()
+    }
+
+    fun setRadius(radius: Float) {
+        radiusPx = radius
+        rebuild(bounds)
+        invalidateSelf()
+    }
+
+    fun setSpecularEnabled(enabled: Boolean) {
+        specular = enabled
+        invalidateSelf()
+    }
+
+    override fun onBoundsChange(bounds: Rect) {
+        super.onBoundsChange(bounds)
+        rebuild(bounds)
+    }
+
+    private fun rebuild(b: Rect) {
+        path.reset()
+        if (b.isEmpty) return
+        rect.set(b)
+        LoxySquircle.addRect(path, rect, radiusPx, exponent)
+        edge.shader =
+            LinearGradient(
+                0f,
+                b.top.toFloat(),
+                0f,
+                b.bottom.toFloat(),
+                intArrayOf(0x66FFFFFF, 0x14FFFFFF, 0x26FFFFFF),
+                floatArrayOf(0f, 0.55f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+    }
+
+    override fun draw(canvas: Canvas) {
+        if (path.isEmpty) return
+        val baseAlpha = fill.alpha
+        fill.alpha = baseAlpha * alphaValue / 255
+        canvas.drawPath(path, fill)
+        fill.alpha = baseAlpha
+        if (specular) {
+            edge.alpha = alphaValue
+            canvas.drawPath(path, edge)
+        }
+    }
+
+    override fun setAlpha(alpha: Int) {
+        alphaValue = alpha
+        invalidateSelf()
+    }
+
+    override fun getAlpha(): Int = alphaValue
+
+    override fun setColorFilter(colorFilter: ColorFilter?) {
+        fill.colorFilter = colorFilter
+        invalidateSelf()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+
+    override fun getOutline(outline: android.graphics.Outline) {
+        if (!path.isEmpty) {
+            outline.setPath(path)
+        }
+    }
+}
+
+/**
+ * A 1px "liquid glass" rim drawn as a foreground: brighter at the top, fading towards the middle.
+ * The corners use the given circular radii so it lines up with AOSP backgrounds it decorates.
+ */
+class LoxySpecularEdgeDrawable(private var radiusPx: Float) : Drawable() {
+    private val paint =
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1f
+        }
+    private val rect = RectF()
+    private var alphaValue = 255
+
+    fun setRadius(radius: Float) {
+        radiusPx = radius
+        invalidateSelf()
+    }
+
+    override fun onBoundsChange(bounds: Rect) {
+        super.onBoundsChange(bounds)
+        paint.shader =
+            LinearGradient(
+                0f,
+                bounds.top.toFloat(),
+                0f,
+                bounds.bottom.toFloat(),
+                intArrayOf(0x8CFFFFFF.toInt(), 0x1AFFFFFF, 0x33FFFFFF),
+                floatArrayOf(0f, 0.5f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+    }
+
+    override fun draw(canvas: Canvas) {
+        val b = bounds
+        if (b.isEmpty) return
+        rect.set(b.left + 0.5f, b.top + 0.5f, b.right - 0.5f, b.bottom - 0.5f)
+        val r = min(radiusPx, min(rect.width(), rect.height()) / 2f)
+        paint.alpha = alphaValue
+        canvas.drawRoundRect(rect, r, r, paint)
+    }
+
+    override fun setAlpha(alpha: Int) {
+        alphaValue = alpha
+        invalidateSelf()
+    }
+
+    override fun getAlpha(): Int = alphaValue
+
+    override fun setColorFilter(colorFilter: ColorFilter?) {
+        paint.colorFilter = colorFilter
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+}

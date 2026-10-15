@@ -37,6 +37,7 @@ import com.android.systemui.Flags
 import com.android.systemui.common.ui.view.onApplyWindowInsets
 import com.android.systemui.common.ui.view.updateMargin
 import com.android.systemui.dagger.qualifiers.Application
+import com.android.systemui.loxy.volume.LoxyVolumeDialog
 import com.android.systemui.res.R
 import com.android.systemui.util.kotlin.awaitCancellationThenDispose
 import com.android.systemui.util.view.listenToComputeInternalInsets
@@ -109,9 +110,14 @@ constructor(
         )
     }
 
+    /** Loxy: +1 enters from the right (stock), -1 from the left (VOLUME_POSITION=left). */
+    private var loxyEnterDirection = 1
+
     fun CoroutineScope.bind(dialog: Dialog, isVolumeDialogVertical: Boolean = true) {
         // Root view of the Volume Dialog.
         val root: ViewGroup = dialog.requireViewById(R.id.volume_dialog)
+        loxyEnterDirection =
+            if (isVolumeDialogVertical) LoxyVolumeDialog.enterDirection(root.context) else 1
         val mainSliderContainer: View? = root.findViewById(R.id.volume_dialog_main_slider_container)
         root.accessibilityDelegate = Accessibility(viewModel)
         root.setOnHoverListener { _, event ->
@@ -181,6 +187,12 @@ constructor(
         for (viewBinder in viewBinders) {
             with(viewBinder) { bind(root) }
         }
+
+        // Loxy: dock left when requested, then apply the VOLUME material.
+        if (isVolumeDialogVertical && loxyEnterDirection < 0) {
+            LoxyVolumeDialog.mirrorToLeft(root)
+        }
+        LoxyVolumeDialog.applyMaterial(root)
     }
 
     private fun CoroutineScope.animateVisibility(
@@ -235,7 +247,7 @@ constructor(
      */
     private fun View.applyAnimationProgress(fraction: Float) {
         alpha = ceil(fraction)
-        translationX = lerp(width, 0, fraction).toFloat()
+        translationX = lerp(width * loxyEnterDirection, 0, fraction).toFloat()
     }
 
     private suspend fun View.applyVerticalOffset(offsetPx: Float, shouldAnimate: Boolean) {

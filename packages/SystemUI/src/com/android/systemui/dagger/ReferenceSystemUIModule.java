@@ -52,6 +52,7 @@ import com.android.systemui.keyguard.dagger.KeyguardModule;
 import com.android.systemui.keyguard.ui.view.layout.blueprints.KeyguardBlueprintModule;
 import com.android.systemui.keyguard.ui.view.layout.sections.KeyguardSectionsModule;
 import com.android.systemui.lowlight.dagger.ScreenAwareLightModeMonitorModule;
+import com.android.systemui.loxy.LoxyModule;
 import com.android.systemui.media.dagger.MediaModule;
 import com.android.systemui.media.muteawait.MediaMuteAwaitConnectionCli;
 import com.android.systemui.media.nearby.NearbyMediaDevicesManager;
@@ -170,6 +171,7 @@ import javax.inject.Provider;
         RotationLockNewModule.class,
         ScreenCaptureModule.class,
         ScreenDecorationsModule.class,
+        LoxyModule.class,
         StatusBarPhoneModule.class,
         SystemActionsModule.class,
         ShadeModule.class,

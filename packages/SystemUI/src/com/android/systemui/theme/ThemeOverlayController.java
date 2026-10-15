@@ -519,6 +519,17 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
                     }
                 },
                 UserHandle.USER_ALL);
+        // Loxy OS: Extra Dark palette and user accent colour.
+        ContentObserver loxyObserver = new ContentObserver(mBgHandler) {
+            @Override
+            public void onChange(boolean selfChange) {
+                reevaluateSystemTheme(true /* forceReload */);
+            }
+        };
+        mSecureSettings.registerContentObserverForUserSync(LOXY_EXTRA_DARK_ACTIVE, false,
+                loxyObserver, UserHandle.USER_ALL);
+        mSecureSettings.registerContentObserverForUserSync(LOXY_ACCENT_COLOR, false,
+                loxyObserver, UserHandle.USER_ALL);
         int userId = mUserTracker.getUserId();
         UiModeManager uiModeManager = mUiModeManagerProvider.forUser(UserHandle.of(userId));
         uiModeManager.addContrastChangeListener(mMainExecutor, mContrastChangeListener);
@@ -633,7 +644,14 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
     private void reevaluateSystemTheme(boolean forceReload) {
         final WallpaperColors currentColors = mCurrentColors.get(mUserTracker.getUserId());
         final int mainColor;
-        if (currentColors == null) {
+        final int loxyAccent = mSecureSettings.getIntForUser(LOXY_ACCENT_COLOR, 0,
+                mUserTracker.getUserId());
+        mLoxyExtraDark = mSecureSettings.getIntForUser(LOXY_EXTRA_DARK_ACTIVE, 0,
+                mUserTracker.getUserId()) != 0;
+        if (loxyAccent != 0) {
+            // Loxy OS: manual accent colour (Windows-style) overrides the wallpaper seed.
+            mainColor = loxyAccent | 0xFF000000;
+        } else if (currentColors == null) {
             mainColor = Color.TRANSPARENT;
         } else {
             mainColor = getNeutralColor(currentColors);
@@ -709,12 +727,61 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
             List<Pair<String, DynamicColor>> colors) {
         colors.forEach(p -> {
             String prefix = "android:color/system_" + p.first;
+            int dark = p.second.getArgb(mDarkColorScheme.getMaterialScheme());
+            if (mLoxyExtraDark) {
+                dark = loxyExtraDark(p.first, dark);
+            }
 
             overlay.setResourceValue(prefix + "_light", TYPE_INT_COLOR_ARGB8,
                     p.second.getArgb(mLightColorScheme.getMaterialScheme()), null);
-            overlay.setResourceValue(prefix + "_dark", TYPE_INT_COLOR_ARGB8,
-                    p.second.getArgb(mDarkColorScheme.getMaterialScheme()), null);
+            overlay.setResourceValue(prefix + "_dark", TYPE_INT_COLOR_ARGB8, dark, null);
         });
+    }
+
+    // ------------------------------------------------------------------ Loxy OS
+    private static final String LOXY_EXTRA_DARK_ACTIVE = "loxy_extra_dark_active";
+    private static final String LOXY_ACCENT_COLOR = "loxy_accent_color";
+    private volatile boolean mLoxyExtraDark;
+
+    /**
+     * Loxy "Extra Dark" (One UI + iOS 26 blend): pure black backgrounds with
+     * slightly lifted grey containers, keeping ~8% of the palette tint so the
+     * accent colour still reads through. Only surface/background roles change.
+     */
+    private static int loxyExtraDark(String name, int original) {
+        final int target;
+        switch (name) {
+            case "background":
+            case "surface":
+            case "surface_dim":
+            case "surface_container_lowest":
+                target = 0xFF000000;
+                break;
+            case "surface_container_low":
+                target = 0xFF0E0E10;
+                break;
+            case "surface_container":
+                target = 0xFF151517;
+                break;
+            case "surface_container_high":
+                target = 0xFF1C1C1E;
+                break;
+            case "surface_container_highest":
+            case "surface_bright":
+                target = 0xFF2C2C2E;
+                break;
+            case "surface_variant":
+                target = 0xFF232326;
+                break;
+            default:
+                return original;
+        }
+        if (target == 0xFF000000) return target;
+        final float tint = 0.08f;
+        int r = Math.round(Color.red(target) * (1 - tint) + Color.red(original) * tint);
+        int g = Math.round(Color.green(target) * (1 - tint) + Color.green(original) * tint);
+        int b = Math.round(Color.blue(target) * (1 - tint) + Color.blue(original) * tint);
+        return Color.argb(255, r, g, b);
     }
 
     /**

@@ -23,9 +23,13 @@ import static com.android.systemui.util.ColorUtilKt.hexColorString;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Canvas;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PorterDuff;
 import android.graphics.Rect;
+import android.graphics.RectF;
+import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
@@ -42,10 +46,15 @@ import com.android.internal.graphics.drawable.BackgroundBlurDrawable;
 import com.android.internal.util.ContrastColorUtil;
 import com.android.systemui.Dumpable;
 import com.android.systemui.common.shared.colors.SurfaceEffectColors;
+import com.android.systemui.loxy.LoxyAppStyles;
+import com.android.systemui.loxy.LoxyMaterials;
+import com.android.systemui.loxy.LoxyPrefs;
+import com.android.systemui.loxy.notification.LoxyNotifStyle;
 import com.android.systemui.res.R;
 import com.android.systemui.statusbar.notification.shared.NotificationAddXOnHoverToDismiss;
 import com.android.systemui.util.Assert;
 import com.android.systemui.util.DrawableDumpKt;
+import com.loxy.common.LoxyMaterial;
 
 import java.io.PrintWriter;
 import java.util.Arrays;
@@ -88,6 +97,16 @@ public class NotificationBackgroundView extends View implements Dumpable,
     private boolean mDrawDismissButtonCutout = false;
     private boolean mOnKeyguard = true;
 
+    // Loxy: material (NOTIF_CARD), per-app accent stripe and glass rim.
+    @Nullable private String mLoxyPackage;
+    private int mLoxyAccentColor;
+    private boolean mLoxyOwnsBlur;
+    private boolean mLoxyHasTint;
+    private final Paint mLoxyAccentPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint mLoxyEdgePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path mLoxyPath = new Path();
+    private final RectF mLoxyRect = new RectF();
+
     public NotificationBackgroundView(Context context, AttributeSet attrs) {
         super(context, attrs);
         mDontModifyCorners = getResources().getBoolean(R.bool.config_clipNotificationsToOutline);
@@ -102,6 +121,9 @@ public class NotificationBackgroundView extends View implements Dumpable,
                     com.android.internal.R.color.materialColorSurfaceContainerHigh);
         }
         mFocusOverlayStroke = getResources().getDimension(R.dimen.notification_focus_stroke_width);
+        mLoxyEdgePaint.setStyle(Paint.Style.STROKE);
+        mLoxyEdgePaint.setStrokeWidth(1f);
+        mLoxyAccentPaint.setStyle(Paint.Style.FILL);
     }
 
     @Override
@@ -133,6 +155,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
                 } else {
                     draw(canvas, mBackground);
                 }
+                loxyDrawDecorations(canvas);
                 canvas.restore();
                 return;
             }
@@ -153,6 +176,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
                 mBackground.setBounds(backgroundBounds);
                 mBackground.draw(canvas);
             }
+            loxyDrawDecorations(canvas);
 
             canvas.restore();
         }
@@ -392,15 +416,18 @@ public class NotificationBackgroundView extends View implements Dumpable,
 
     public void setTint(int tintColor) {
         Drawable baseLayer = getBaseBackgroundLayer();
+        // Loxy: NOTIF_CARD material only changes the alpha of the card colour.
+        final int cardColor = loxyCardColor(tintColor);
         if (notificationRowTransparency()) {
-            ((GradientDrawable) baseLayer.mutate()).setColor(tintColor);
+            ((GradientDrawable) baseLayer.mutate()).setColor(cardColor);
         } else {
             baseLayer.mutate().setTintMode(PorterDuff.Mode.SRC_ATOP);
-            baseLayer.setTint(tintColor);
+            baseLayer.setTint(cardColor);
         }
         if (mBackgroundBlurDrawable != null) {
-            mBackgroundBlurDrawable.setColor(tintColor);
+            mBackgroundBlurDrawable.setColor(cardColor);
         }
+        mLoxyHasTint = true;
         mTintColor = tintColor;
         setStatefulColors();
         invalidate();
@@ -589,6 +616,110 @@ public class NotificationBackgroundView extends View implements Dumpable,
             setDrawableAlpha(mDrawableAlpha);
         }
         invalidate();
+    }
+
+    /** Loxy: the package whose APP_STYLES accent colour (if any) is drawn on this card. */
+    public void setLoxyPackage(@Nullable String packageName) {
+        mLoxyPackage = packageName;
+        loxyRefresh();
+    }
+
+    /** Loxy: re-reads material, accent and glass settings and redraws. */
+    public void loxyRefresh() {
+        mLoxyAccentColor = LoxyAppStyles.accentColor(mLoxyPackage);
+        if (mLoxyHasTint && mBackground instanceof LayerDrawable) {
+            setTint(mTintColor);
+        }
+        loxyUpdateGlass();
+        invalidate();
+    }
+
+    private int loxyCardColor(int tintColor) {
+        // 0 means "no tint" for AOSP (tint optimisation); never turn it into a colour.
+        if (tintColor == 0 || LoxyPrefs.material(LoxyMaterial.NOTIF_CARD) == null) {
+            return tintColor;
+        }
+        return LoxyMaterials.applyFill(LoxyMaterial.NOTIF_CARD, tintColor);
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        loxyUpdateGlass();
+    }
+
+    /** Loxy: creates or drops the backdrop blur used by the GLASS card material. */
+    private void loxyUpdateGlass() {
+        if (lockscreenBlurForNotifications()) {
+            // AOSP manages mBackgroundBlurDrawable itself in this configuration.
+            return;
+        }
+        final boolean wantGlass = LoxyMaterials.wantsBackdropBlur(LoxyMaterial.NOTIF_CARD);
+        if (wantGlass && mBackgroundBlurDrawable == null && getViewRootImpl() != null) {
+            mBackgroundBlurDrawable = getViewRootImpl().createBackgroundBlurDrawable();
+            mBackgroundBlurDrawable.setBlurRadius(
+                    LoxyMaterials.blurRadiusPx(LoxyMaterial.NOTIF_CARD, 0));
+            mBackgroundBlurDrawable.setXfermode(null);
+            mBackgroundBlurDrawable.setCallback(this);
+            mBackgroundBlurDrawable.setColor(loxyCardColor(mTintColor));
+            mLoxyOwnsBlur = true;
+            updateBackgroundRadii();
+            invalidate();
+        } else if (!wantGlass && mLoxyOwnsBlur && mBackgroundBlurDrawable != null) {
+            mBackgroundBlurDrawable.setCallback(null);
+            mBackgroundBlurDrawable = null;
+            mLoxyOwnsBlur = false;
+            invalidate();
+        } else if (wantGlass && mLoxyOwnsBlur && mBackgroundBlurDrawable != null) {
+            mBackgroundBlurDrawable.setBlurRadius(
+                    LoxyMaterials.blurRadiusPx(LoxyMaterial.NOTIF_CARD, 0));
+        }
+    }
+
+    /** Loxy: per-app accent stripe and the 1px glass rim, drawn inside the clip. */
+    private void loxyDrawDecorations(Canvas canvas) {
+        final boolean accent = mLoxyAccentColor != 0;
+        final boolean rim = LoxyMaterials.wantsSpecularEdge(LoxyMaterial.NOTIF_CARD);
+        if (!accent && !rim) {
+            return;
+        }
+        final Drawable drawn =
+                mBackgroundBlurDrawable != null ? mBackgroundBlurDrawable : mBackground;
+        if (drawn == null) {
+            return;
+        }
+        final Rect b = drawn.getBounds();
+        if (b.isEmpty()) {
+            return;
+        }
+        mLoxyRect.set(b);
+        mLoxyPath.reset();
+        mLoxyPath.addRoundRect(mLoxyRect, mCornerRadii, Path.Direction.CW);
+        if (accent) {
+            final float stripe = LoxyNotifStyle.accentStripeWidth(getResources());
+            canvas.save();
+            canvas.clipPath(mLoxyPath);
+            mLoxyAccentPaint.setColor(mLoxyAccentColor | 0xFF000000);
+            mLoxyAccentPaint.setAlpha(mDrawableAlpha);
+            if (isLayoutRtl()) {
+                canvas.drawRect(mLoxyRect.right - stripe, mLoxyRect.top, mLoxyRect.right,
+                        mLoxyRect.bottom, mLoxyAccentPaint);
+            } else {
+                canvas.drawRect(mLoxyRect.left, mLoxyRect.top, mLoxyRect.left + stripe,
+                        mLoxyRect.bottom, mLoxyAccentPaint);
+            }
+            canvas.restore();
+        }
+        if (rim) {
+            mLoxyRect.inset(0.5f, 0.5f);
+            mLoxyPath.reset();
+            mLoxyPath.addRoundRect(mLoxyRect, mCornerRadii, Path.Direction.CW);
+            mLoxyEdgePaint.setShader(new LinearGradient(0f, mLoxyRect.top, 0f, mLoxyRect.bottom,
+                    new int[] {0x73FFFFFF, 0x14FFFFFF, 0x26FFFFFF},
+                    new float[] {0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
+            mLoxyEdgePaint.setAlpha(mDrawableAlpha);
+            canvas.drawPath(mLoxyPath, mLoxyEdgePaint);
+        }
     }
 
     @Override

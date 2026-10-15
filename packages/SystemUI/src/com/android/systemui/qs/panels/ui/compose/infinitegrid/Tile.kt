@@ -85,6 +85,7 @@ import com.android.systemui.common.shared.model.Icon
 import com.android.systemui.compose.modifiers.sysuiResTag
 import com.android.systemui.haptics.msdl.qs.TileHapticsViewModel
 import com.android.systemui.lifecycle.rememberViewModel
+import com.android.systemui.loxy.qs.LoxyQsTiles
 import com.android.systemui.qs.flags.QsDetailedView
 import com.android.systemui.qs.panels.ui.compose.BounceableInfo
 import com.android.systemui.qs.panels.ui.compose.Tooltip
@@ -609,20 +610,26 @@ private object TileDefaults {
 
     @Composable
     fun iconRadius(uiState: TileUiState): Dp {
-        return when (uiState.visualState) {
-            STATE_ACTIVE -> ActiveIconCornerRadius
-            STATE_INACTIVE -> InactiveIconCornerRadius
-            else -> InactiveIconCornerRadius
-        }
+        val stock =
+            when (uiState.visualState) {
+                STATE_ACTIVE -> ActiveIconCornerRadius
+                STATE_INACTIVE -> InactiveIconCornerRadius
+                else -> InactiveIconCornerRadius
+            }
+        // Loxy: QS_TILE_SHAPE
+        return LoxyQsTiles.iconCornerRadius(stock)
     }
 
     @Composable
     fun tileRadius(uiState: TileUiState): Dp {
-        return when (uiState.visualState) {
-            STATE_ACTIVE -> ActiveTileCornerRadius
-            STATE_INACTIVE -> InactiveTileCornerRadius
-            else -> InactiveTileCornerRadius
-        }
+        val stock =
+            when (uiState.visualState) {
+                STATE_ACTIVE -> ActiveTileCornerRadius
+                STATE_INACTIVE -> InactiveTileCornerRadius
+                else -> InactiveTileCornerRadius
+            }
+        // Loxy: QS_TILE_SHAPE
+        return LoxyQsTiles.tileCornerRadius(stock)
     }
 
     @Composable

@@ -96,6 +96,8 @@ import com.android.keyguard.KeyguardSliceView;
 import com.android.systemui.Dependency;
 import com.android.systemui.Dumpable;
 import com.android.systemui.ExpandHelper;
+import com.android.systemui.loxy.LoxyPrefs;
+import com.android.systemui.loxy.notification.LoxyNotifStyle;
 import com.android.systemui.notifications.ui.YSpace;
 import com.android.systemui.res.R;
 import com.android.systemui.scene.shared.flag.SceneContainerFlag;
@@ -699,6 +701,7 @@ public class NotificationStackScrollLayout
 
         mHeadsUpAnimator = new HeadsUpAnimator(context, /* systemBarUtilsProxy= */ null);
         mStackScrollAlgorithm =  new StackScrollAlgorithm(context, this, mHeadsUpAnimator);
+        LoxyPrefs.addListener(mLoxyListener);
         mStateAnimator = new StackStateAnimator(context, this, mHeadsUpAnimator);
         setOutlineProvider(mOutlineProvider);
 
@@ -946,6 +949,35 @@ public class NotificationStackScrollLayout
         return textY;
     }
 
+    // Loxy: live notification card style / material / per-app accent updates.
+    private final LoxyPrefs.Listener mLoxyListener = this::onLoxySettingChanged;
+
+    private void onLoxySettingChanged(String key) {
+        final boolean styleChanged = com.loxy.common.LoxyKeys.NOTIF_CARD_STYLE.equals(key);
+        if (!styleChanged && !com.loxy.common.LoxyKeys.APP_STYLES.equals(key)
+                && !LoxyPrefs.isMaterialKey(key)) {
+            return;
+        }
+        if (styleChanged && mSwipeHelper != null) {
+            reinitView();
+            updateCornerRadius();
+        }
+        for (int i = 0; i < getChildCount(); i++) {
+            View child = getChildAt(i);
+            if (child instanceof ExpandableNotificationRow row) {
+                row.loxyReloadCardStyle();
+                List<ExpandableNotificationRow> children = row.getAttachedChildren();
+                if (children != null) {
+                    for (ExpandableNotificationRow groupChild : children) {
+                        groupChild.loxyReloadCardStyle();
+                    }
+                }
+            }
+        }
+        requestChildrenUpdate();
+        invalidate();
+    }
+
     private void reinitView() {
         initView(getContext(), mSwipeHelper, mNotificationStackSizeCalculator);
     }
@@ -973,8 +1005,8 @@ public class NotificationStackScrollLayout
         mStackScrollAlgorithm.initView(context);
         mStateAnimator.initView(context);
         mAmbientState.reload(context);
-        mPaddingBetweenElements = Math.max(1,
-                res.getDimensionPixelSize(R.dimen.notification_divider_height));
+        mPaddingBetweenElements = Math.max(1, LoxyNotifStyle.gap(res,
+                res.getDimensionPixelSize(R.dimen.notification_divider_height)));
         mMinimumSpacingBetweenChildren = Math.max(1,
                 res.getDimensionPixelSize(R.dimen.notification_minimum_spacing_between_children));
         mMinTopOverScrollToEscape = res.getDimensionPixelSize(
@@ -986,7 +1018,8 @@ public class NotificationStackScrollLayout
         mSidePaddings = mMinimumPaddings;  // Updated in onMeasure by updateSidePadding()
         mMinInteractionHeight = res.getDimensionPixelSize(
                 R.dimen.notification_min_interaction_height);
-        mCornerRadius = res.getDimensionPixelSize(R.dimen.notification_corner_radius);
+        mCornerRadius = (int) LoxyNotifStyle.cornerRadius(res,
+                res.getDimensionPixelSize(R.dimen.notification_corner_radius));
         mHeadsUpInset = mStatusBarHeight + res.getDimensionPixelSize(
                 R.dimen.heads_up_status_bar_padding);
         mQsScrollBoundaryPosition = SystemBarUtils.getQuickQsOffsetHeight(mContext);
@@ -1048,7 +1081,8 @@ public class NotificationStackScrollLayout
     }
 
     void updateCornerRadius() {
-        int newRadius = getResources().getDimensionPixelSize(R.dimen.notification_corner_radius);
+        int newRadius = (int) LoxyNotifStyle.cornerRadius(getResources(),
+                getResources().getDimensionPixelSize(R.dimen.notification_corner_radius));
         if (mCornerRadius != newRadius) {
             mCornerRadius = newRadius;
             invalidate();

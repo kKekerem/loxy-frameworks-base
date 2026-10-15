@@ -45,6 +45,7 @@ import com.android.systemui.desktop.DesktopModeRepository
 import com.android.systemui.display.data.repository.FocusedDisplayRepository
 import com.android.systemui.dump.DumpManager
 import com.android.systemui.keyguard.domain.interactor.KeyguardInteractor
+import com.android.systemui.loxy.LoxyMaterials
 import com.android.systemui.plugins.statusbar.StatusBarStateController
 import com.android.systemui.scene.shared.flag.SceneContainerFlag
 import com.android.systemui.shade.ShadeExpansionChangeEvent
@@ -285,6 +286,14 @@ constructor(
         shadeRadius *= (1 - brightnessMirrorSpring.ratio)
 
         var blur = shadeRadius.toInt()
+        // Loxy: SHADE material. Only glass blurs, using the Loxy radius; the wake-and-unlock
+        // blur is never touched.
+        blur =
+            LoxyMaterials.shadeBlur(
+                blur,
+                blurUtils.maxBlurRadius,
+                shadeRadius == wakeAndUnlockBlurRadius,
+            )
 
         // If the blur comes from waking up, we don't want to zoom out the background
         val zoomOut =

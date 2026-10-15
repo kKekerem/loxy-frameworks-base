@@ -572,6 +572,8 @@ android_library {
         "SurfaceEffectsComposeLib",
         "uilatencystats_flags_core_java_lib",
         "personalcontext_ace_visualizer",
+        // Loxy OS shared contract (settings keys, materials, squircle, springs).
+        "LoxyCommon",
     ],
     enable_ksp: true,
     annotation_processor_flags: [

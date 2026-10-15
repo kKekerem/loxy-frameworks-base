@@ -214,6 +214,7 @@ private:
     bool preloadZip(Animation &animation);
     void findBootAnimationFile();
     bool findBootAnimationFileInternal(const std::vector<std::string>& files);
+    bool isUsableLoxyAnimation(const char* path);
     bool preloadAnimation();
     EGLConfig getEglConfig(const EGLDisplay&);
     ui::Size limitSurfaceSize(int width, int height) const;

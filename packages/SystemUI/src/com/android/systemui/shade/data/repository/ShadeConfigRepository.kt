@@ -29,6 +29,7 @@ import com.android.systemui.scene.shared.flag.SceneContainerFlag
 import com.android.systemui.shade.ShadeDisplayAware
 import com.android.systemui.shared.settings.data.repository.SecureSettingsRepository
 import com.android.systemui.util.kotlin.emitOnStart
+import com.loxy.common.LoxyKeys
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -73,8 +74,20 @@ constructor(
     val isDualShadeSettingEnabled: Flow<Boolean> =
         if (SceneContainerFlag.isEnabled) {
             isDualShadeEnabledByDefault.flatMapLatest { defaultValue ->
+                // Loxy: QS_LAYOUT "dual" / "unified" overrides the AOSP preference.
                 secureSettingsRepository
-                    .boolSetting(Settings.Secure.DUAL_SHADE, defaultValue = defaultValue)
+                    .stringSetting(LoxyKeys.QS_LAYOUT, defaultValue = null)
+                    .flatMapLatest { loxyLayout ->
+                        when (loxyLayout) {
+                            "dual" -> flowOf(true)
+                            "unified" -> flowOf(false)
+                            else ->
+                                secureSettingsRepository.boolSetting(
+                                    Settings.Secure.DUAL_SHADE,
+                                    defaultValue = defaultValue,
+                                )
+                        }
+                    }
                     .flowOn(backgroundDispatcher)
             }
         } else {

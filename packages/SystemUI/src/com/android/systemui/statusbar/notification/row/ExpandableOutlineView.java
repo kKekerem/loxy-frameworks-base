@@ -28,6 +28,7 @@ import android.util.IndentingPrintWriter;
 import android.view.View;
 import android.view.ViewOutlineProvider;
 
+import com.android.systemui.loxy.notification.LoxyNotifStyle;
 import com.android.systemui.res.R;
 import com.android.systemui.statusbar.notification.RoundableState;
 import com.android.systemui.statusbar.notification.stack.NotificationChildrenContainer;
@@ -238,7 +239,9 @@ public abstract class ExpandableOutlineView extends ExpandableView {
         if (mAlwaysRoundBothCorners) {
             return res.getDimension(R.dimen.notification_shadow_radius);
         } else {
-            return res.getDimensionPixelSize(R.dimen.notification_corner_radius);
+            // Loxy: notification card style (pixel = stock radius).
+            return LoxyNotifStyle.cornerRadius(res,
+                    res.getDimensionPixelSize(R.dimen.notification_corner_radius));
         }
     }
 

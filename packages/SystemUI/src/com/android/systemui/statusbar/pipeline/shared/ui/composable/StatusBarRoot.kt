@@ -87,6 +87,9 @@ import com.android.systemui.lifecycle.WindowLifecycleState
 import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.lifecycle.repeatWhenAttached
 import com.android.systemui.lifecycle.viewModel
+import com.android.systemui.loxy.statusbar.LoxyClockPositioner
+import com.android.systemui.loxy.statusbar.LoxyNetSpeed
+import com.android.systemui.loxy.statusbar.LoxyStatusBarBattery
 import com.android.systemui.plugins.DarkIconDispatcher
 import com.android.systemui.res.R
 import com.android.systemui.scene.ui.view.WindowRootView
@@ -341,6 +344,9 @@ fun StatusBarRoot(
                     eventAnimationInteractor::animateStatusBarContentForChipExit,
                     listener = null,
                 )
+                // Loxy: clock position (left|center|right), after the binder so it keeps
+                // controlling the very same clock view.
+                LoxyClockPositioner.install(phoneStatusBarView)
                 onViewCreated(phoneStatusBarView)
                 phoneStatusBarView
             },
@@ -599,10 +605,11 @@ private fun addBatteryComposable(
                     rememberViewModel(traceName = "UnifiedBattery") {
                         statusBarViewModel.unifiedBatteryViewModel.create()
                     }
-                UnifiedBattery(
-                    modifier = Modifier.sysUiResTagContainer().height(height).wrapContentWidth(),
+                LoxyStatusBarBattery(
                     viewModel = viewModel,
                     isDarkProvider = { statusBarViewModel.areaDark },
+                    height = height,
+                    modifier = Modifier.sysUiResTagContainer(),
                 )
             }
         }
@@ -633,6 +640,9 @@ private fun addEndSideComposable(
                         Modifier.widthIn(max = with(LocalDensity.current) { endSideWidth.toDp() })
                             .sysUiResTagContainer(),
                 ) {
+                    // Loxy: network speed meter (hidden unless enabled and above 1 KB/s).
+                    LoxyNetSpeed(isDarkProvider = { statusBarViewModel.areaDark })
+
                     SystemStatusIconsContainer(
                         viewModelFactory = statusBarViewModel.systemStatusIconsViewModelFactory,
                         isDark = statusBarViewModel.areaDark,
@@ -649,10 +659,11 @@ private fun addEndSideComposable(
                         rememberViewModel(traceName = "UnifiedBattery") {
                             statusBarViewModel.unifiedBatteryViewModel.create()
                         }
-                    UnifiedBattery(
+                    // Loxy: battery style; "icon" (default) renders the stock UnifiedBattery.
+                    LoxyStatusBarBattery(
                         viewModel = viewModel,
                         isDarkProvider = { statusBarViewModel.areaDark },
-                        modifier = Modifier.height(height).wrapContentWidth(),
+                        height = height,
                     )
                 }
             }

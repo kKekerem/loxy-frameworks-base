@@ -36,6 +36,7 @@ import com.android.systemui.res.R
 import com.android.systemui.shade.ShadeDisplayAware
 import com.android.systemui.statusbar.CircleReveal
 import com.android.systemui.statusbar.LiftReveal
+import com.android.systemui.statusbar.LoxyReveal
 import com.android.systemui.statusbar.LightRevealEffect
 import com.android.systemui.statusbar.PowerButtonReveal
 import javax.inject.Inject
@@ -209,7 +210,8 @@ constructor(
                             fingerprintRevealEffect
                         }
                     }
-                    else -> nonBiometricRevealEffect
+                    // Loxy OS: user selected screen-on style (CRT / crystal / fade...).
+                    else -> nonBiometricRevealEffect.map { LoxyReveal.forScreenOn(context) ?: it }
                 }
             }
             .distinctUntilChanged()

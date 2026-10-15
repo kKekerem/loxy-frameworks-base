@@ -264,8 +264,90 @@ class AuthRippleView(context: Context?, attrs: AttributeSet?) : View(context, at
             }
     }
 
+    // ------------------------------------------------------------------ Loxy OS
+    // Fingerprint unlock styles (Settings > Loxy UI > Lock screen > Fingerprint).
+    private var loxyStyle = "pressure_ripple"
+    private val loxyPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    private fun drawLoxyOverlay(canvas: Canvas, p: Float) {
+        val cx = origin.x.toFloat()
+        val cy = origin.y.toFloat()
+        val d = resources.displayMetrics.density
+        val maxR = rippleShader.rippleSize.currentWidth.coerceAtLeast(1f)
+        val fade = (1f - p).coerceIn(0f, 1f)
+        when (loxyStyle) {
+            "prism" -> {
+                loxyPaint.style = Paint.Style.STROKE
+                loxyPaint.strokeWidth = 3f * d
+                val colors = intArrayOf(0xFFFF4D6D.toInt(), 0xFF4DFF88.toInt(), 0xFF4D9BFF.toInt())
+                for (i in colors.indices) {
+                    loxyPaint.color = ColorUtils.setAlphaComponent(colors[i], (200 * fade).toInt())
+                    canvas.drawCircle(cx, cy, maxR * 0.5f * (0.94f + i * 0.03f), loxyPaint)
+                }
+            }
+            "cyber" -> {
+                loxyPaint.style = Paint.Style.STROKE
+                loxyPaint.strokeWidth = 1.5f * d
+                loxyPaint.color = ColorUtils.setAlphaComponent(0xFF38BDF8.toInt(), (230 * fade).toInt())
+                for (i in 0 until 12) {
+                    val a = Math.toRadians(i * 30.0 + 15 * p)
+                    val r0 = maxR * 0.08f
+                    val r1 = maxR * 0.5f * p
+                    canvas.drawLine(
+                        cx + (Math.cos(a) * r0).toFloat(), cy + (Math.sin(a) * r0).toFloat(),
+                        cx + (Math.cos(a) * r1).toFloat(), cy + (Math.sin(a) * r1).toFloat(),
+                        loxyPaint)
+                }
+            }
+            "quantum" -> {
+                loxyPaint.style = Paint.Style.FILL
+                for (i in 0 until 28) {
+                    val a = Math.toRadians(i * 360.0 / 28 + (i % 3) * 7)
+                    val r = maxR * 0.5f * p * (0.6f + (i % 5) * 0.1f)
+                    loxyPaint.color = ColorUtils.setAlphaComponent(
+                        if (i % 2 == 0) 0xFFF2F2F7.toInt() else 0xFF8B5CF6.toInt(), (255 * fade).toInt())
+                    canvas.drawCircle(cx + (Math.cos(a) * r).toFloat(),
+                        cy + (Math.sin(a) * r).toFloat(), (2.4f - p) * d, loxyPaint)
+                }
+            }
+            "ring" -> {
+                loxyPaint.style = Paint.Style.STROKE
+                loxyPaint.strokeWidth = 4f * d
+                loxyPaint.strokeCap = Paint.Cap.ROUND
+                loxyPaint.color = ColorUtils.setAlphaComponent(0xFF30D158.toInt(), (255 * fade).toInt())
+                val r = 42f * d
+                canvas.drawArc(cx - r, cy - r, cx + r, cy + r, -90f,
+                    (360f * (p * 2f).coerceAtMost(1f)), false, loxyPaint)
+            }
+            "dotscan" -> {
+                loxyPaint.style = Paint.Style.FILL
+                val step = 10f * d
+                val half = 6
+                val scanY = cy - half * step + (2 * half * step) * p
+                for (gy in -half..half) for (gx in -half..half) {
+                    val y = cy + gy * step
+                    val near = (1f - kotlin.math.abs(y - scanY) / (step * 2)).coerceIn(0f, 1f)
+                    if (gx * gx + gy * gy > half * half) continue
+                    loxyPaint.color = ColorUtils.setAlphaComponent(
+                        0xFFF2F2F7.toInt(), (40 + 215 * near * fade).toInt().coerceIn(0, 255))
+                    canvas.drawCircle(cx + gx * step, y, 1.6f * d, loxyPaint)
+                }
+            }
+            else -> {}
+        }
+    }
+
     /** Ripple that bursts outwards from the position of the sensor to the edges of the screen */
     fun startUnlockedRipple(onAnimationEnd: Runnable?) {
+        loxyStyle =
+            android.provider.Settings.Secure.getString(context.contentResolver, "loxy_fp_anim")
+                ?: "pressure_ripple"
+        if (loxyStyle == "off") {
+            onAnimationEnd?.run()
+            return
+        }
+        rippleShader.color =
+            ColorUtils.setAlphaComponent(lockScreenColorVal, if (loxyStyle == "minimal") 24 else 62)
         unlockedRippleAnimator?.cancel()
 
         val rippleAnimator =
@@ -358,6 +440,7 @@ class AuthRippleView(context: Context?, attrs: AttributeSet?) : View(context, at
                 rippleShader.rippleSize.currentWidth,
                 ripplePaint,
             )
+            canvas?.let { drawLoxyOverlay(it, rippleShader.rawProgress) }
         }
     }
 }

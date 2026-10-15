@@ -91,6 +91,7 @@ import com.android.internal.widget.CallLayout;
 import com.android.internal.widget.ConversationLayout;
 import com.android.internal.widget.MessagingLayout;
 import com.android.systemui.Flags;
+import com.android.systemui.loxy.notification.LoxyNotifStyle;
 import com.android.systemui.plugins.FalsingManager;
 import com.android.systemui.plugins.PluginListener;
 import com.android.systemui.plugins.statusbar.NotificationMenuRowPlugin;
@@ -481,7 +482,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
     @Nullable
     private Runnable mOnIntrinsicHeightReachedRunnable;
 
-    private final float mSmallRoundness;
+    private float mSmallRoundness;
 
     private final ListenerSet<DismissButtonTargetVisibilityListener>
             mDismissButtonTargetVisibilityListeners = new ListenerSet<>();
@@ -2139,7 +2140,9 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
         super(sysUiContext, attrs);
         mImageResolver = new NotificationInlineImageResolver(userContext,
                 new NotificationInlineImageCache());
-        float radius = getResources().getDimension(R.dimen.notification_corner_radius_small);
+        // Loxy: notification card style may use fully rounded, separated cards.
+        float radius = LoxyNotifStyle.smallCornerRadius(getResources(),
+                getResources().getDimension(R.dimen.notification_corner_radius_small));
         mSmallRoundness = radius / getMaxRadius();
         mMagneticAnimator = new SpringAnimation(
                 this, FloatPropertyCompat.createFloatPropertyCompat(TRANSLATE_CONTENT));
@@ -2180,6 +2183,11 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
                     automationNotificationBackgroundProvider) {
         mEntryAdapter = entryAdapter;
         mIsBundle = entryAdapter instanceof BundleEntryAdapter;
+        // Loxy: per-app accent (APP_STYLES) is drawn by the background view.
+        if (mBackgroundNormal != null && entryAdapter != null) {
+            android.service.notification.StatusBarNotification loxySbn = entryAdapter.getSbn();
+            mBackgroundNormal.setLoxyPackage(loxySbn != null ? loxySbn.getPackageName() : null);
+        }
         if (isBundle()) {
             // Initial dimensions for the roundable state are set upon construction, which means
             // we need to re-calculate at the point when we know whether this row is a bundle.
@@ -4601,6 +4609,22 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
 
     private void setTargetPoint(Point p) {
         mTargetPoint = p;
+    }
+
+    /** Loxy: re-reads the notification card style and re-applies the corner radii. */
+    public void loxyReloadCardStyle() {
+        updateMaxRadius();
+        float radius = LoxyNotifStyle.smallCornerRadius(getResources(),
+                getResources().getDimension(R.dimen.notification_corner_radius_small));
+        float maxRadius = getMaxRadius();
+        if (maxRadius > 0f) {
+            mSmallRoundness = radius / maxRadius;
+        }
+        updateBaseRoundness();
+        if (mBackgroundNormal != null) {
+            mBackgroundNormal.loxyRefresh();
+        }
+        applyRoundnessAndInvalidate();
     }
 
     /** Update the minimum roundness based on current state */

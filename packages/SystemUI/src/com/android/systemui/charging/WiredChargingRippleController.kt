@@ -164,7 +164,77 @@ constructor(
         lastTriggerTime = now
     }
 
+    // Loxy OS charging animations (Settings > Loxy UI > Motion > Charging).
+    private var loxyView: LoxyChargingEffectView? = null
+
+    private fun startLoxyEffect(mode: String) {
+        if (loxyView?.parent != null) return
+        val view = LoxyChargingEffectView(context)
+        loxyView = view
+        val battery =
+            context.registerReceiver(
+                null,
+                android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED),
+            )
+        val level =
+            battery?.let {
+                val l = it.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, 0)
+                val s = it.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
+                l * 100 / s
+            } ?: 0
+        val millivolts = battery?.getIntExtra(android.os.BatteryManager.EXTRA_VOLTAGE, 0) ?: 0
+        val microamps =
+            context
+                .getSystemService(android.os.BatteryManager::class.java)
+                ?.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) ?: 0
+        val watts = kotlin.math.abs(microamps.toLong()) * millivolts / 1e9f
+        val locked =
+            context.getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked
+                ?: false
+        val height =
+            android.provider.Settings.Secure.getInt(
+                context.contentResolver,
+                "loxy_charge_height",
+                35,
+            )
+        windowLayoutParams.packageName = context.opPackageName
+        view.addOnAttachStateChangeListener(
+            object : View.OnAttachStateChangeListener {
+                override fun onViewDetachedFromWindow(v: View) {}
+
+                override fun onViewAttachedToWindow(v: View) {
+                    view.removeOnAttachStateChangeListener(this)
+                    view.start(
+                        mode,
+                        locked,
+                        normalizedPortPosX,
+                        normalizedPortPosY,
+                        height,
+                        level,
+                        watts,
+                        Runnable {
+                            if (view.parent != null) windowManager.removeView(view)
+                            loxyView = null
+                        },
+                    )
+                }
+            }
+        )
+        windowManager.addView(view, windowLayoutParams)
+    }
+
     fun startRipple() {
+        val loxyMode =
+            android.provider.Settings.Secure.getString(context.contentResolver, "loxy_charge_anim")
+                ?: "energy"
+        if (loxyMode == "off") return
+        if (loxyMode != "crystal") {
+            startLoxyEffect(loxyMode)
+            uiEventLogger.log(WiredChargingRippleEvent.CHARGING_RIPPLE_PLAYED)
+            return
+        }
+        // "crystal": the AOSP shader ripple, tinted with the Loxy spectral cyan.
+        rippleView.setColor(0xFF38BDF8.toInt())
         if (rippleView.rippleInProgress() || rippleView.parent != null) {
             // Skip if ripple is still playing, or not playing but already added the parent
             // (which might happen just before the animation starts or right after

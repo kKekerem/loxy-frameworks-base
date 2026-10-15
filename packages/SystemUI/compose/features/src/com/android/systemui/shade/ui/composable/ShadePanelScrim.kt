@@ -26,11 +26,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import com.android.compose.animation.scene.ContentScope
+import com.android.systemui.loxy.rememberLoxyMaterialGeneration
 import com.android.systemui.shade.ui.ShadeColors
 
 /** Scrim for QS/Shade, this will fill the max size, so it should be inside a Box like layout. */
 @Composable
 fun ContentScope.ShadePanelScrim(isTransparencyEnabled: Boolean, modifier: Modifier = Modifier) {
+    // Loxy: recompose when the SHADE material changes in Settings.
+    val loxyMaterialGeneration = rememberLoxyMaterialGeneration().value
     // This is the background for the whole scene, as the elements don't necessarily provide
     // a background that extends to the edges.
     Spacer(
@@ -38,13 +41,14 @@ fun ContentScope.ShadePanelScrim(isTransparencyEnabled: Boolean, modifier: Modif
             modifier
                 .element(Shade.Elements.BackgroundScrim)
                 .fillMaxSize()
-                .background(color = scrimColor(isTransparencyEnabled))
+                .background(color = scrimColor(isTransparencyEnabled, loxyMaterialGeneration))
     )
 }
 
 @Composable
 @ReadOnlyComposable
-private fun scrimColor(isTransparencyEnabled: Boolean): Color {
+@Suppress("UNUSED_PARAMETER")
+private fun scrimColor(isTransparencyEnabled: Boolean, loxyMaterialGeneration: Int): Color {
     // Read configuration to invalidate on changes
     LocalConfiguration.current
     return Color(
