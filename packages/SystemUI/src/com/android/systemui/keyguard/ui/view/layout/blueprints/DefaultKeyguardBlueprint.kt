@@ -36,6 +36,7 @@ import com.android.systemui.keyguard.ui.view.layout.sections.KeyguardSectionsMod
 import com.android.systemui.keyguard.ui.view.layout.sections.KeyguardSectionsModule.Companion.KEYGUARD_BATTERY_CHARGING_SECTION
 import com.android.systemui.keyguard.ui.view.layout.sections.KeyguardSliceViewSection
 import com.android.systemui.keyguard.ui.view.layout.sections.SmartspaceSection
+import com.android.systemui.loxy.lockscreen.LoxyLockWidgetsSection
 import java.util.Optional
 import javax.inject.Inject
 import javax.inject.Named
@@ -69,6 +70,7 @@ constructor(
     smartspaceSection: SmartspaceSection,
     keyguardSliceViewSection: KeyguardSliceViewSection,
     udfpsAccessibilityOverlaySection: DefaultUdfpsAccessibilityOverlaySection,
+    loxyLockWidgetsSection: LoxyLockWidgetsSection,
 ) : KeyguardBlueprint {
     override val id: String = DEFAULT
 
@@ -82,6 +84,8 @@ constructor(
             batteryChargingPopupMenuSection.getOrNull(),
             defaultStatusBarSection,
             defaultNotificationStackScrollLayoutSection,
+            // Loxy: lock-screen widgets; after the notification section so it can move it down.
+            loxyLockWidgetsSection,
             aodNotificationIconsSection,
             aodPromotedNotificationSection,
             smartspaceSection,
