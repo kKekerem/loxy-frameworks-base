@@ -18,6 +18,8 @@ package com.android.systemui.statusbar.notification.stack;
 
 import static com.android.systemui.Flags.physicalNotificationMovement;
 import static com.android.systemui.statusbar.notification.stack.NotificationStackScrollLayout.AnimationEvent.ANIMATION_TYPE_HEADS_UP_APPEAR;
+
+import com.android.systemui.loxy.notification.LoxyNotchDetach;
 import static com.android.systemui.statusbar.notification.stack.NotificationStackScrollLayout.AnimationEvent.ANIMATION_TYPE_HEADS_UP_CYCLING_IN;
 import static com.android.systemui.statusbar.notification.stack.NotificationStackScrollLayout.AnimationEvent.ANIMATION_TYPE_HEADS_UP_CYCLING_OUT;
 import static com.android.systemui.statusbar.notification.stack.NotificationStackScrollLayout.AnimationEvent.ANIMATION_TYPE_HEADS_UP_DISAPPEAR;
@@ -553,7 +555,15 @@ public class StackStateAnimator {
                 mHeadsUpAppearChildren.add(changingView);
 
                 mTmpState.copyFrom(changingView.getViewState());
-                mTmpState.setYTranslation(getHeadsUpYTranslationStart(
+                // Loxy: "Çentikten Kopma" keeps the row at its final place (hidden) while a drop
+                // grows out of the camera cutout, pinches off and becomes the card.
+                final float loxyFinalY = changingView.getViewState().getYTranslation();
+                final boolean loxyNotch = !event.headsUpFromBottom
+                        && !event.headsUpHasStatusBarChip
+                        && !mHostLayout.isExpanded()
+                        && LoxyNotchDetach.appear(changingView, loxyFinalY,
+                                changingView.getViewState().height);
+                mTmpState.setYTranslation(loxyNotch ? loxyFinalY : getHeadsUpYTranslationStart(
                                 event.headsUpFromBottom, event.headsUpHasStatusBarChip),
                         "StackStateAnimator.processAnimationEvents.headsUpAppear");
                 // set the height and the initial position
@@ -656,6 +666,12 @@ public class StackStateAnimator {
             } else if (event.animationType == ANIMATION_TYPE_HEADS_UP_DISAPPEAR
                     || event.animationType == ANIMATION_TYPE_HEADS_UP_DISAPPEAR_CLICK) {
                 mHeadsUpDisappearChildren.add(changingView);
+                // Loxy: the card shrinks back into the notch (shade closed only); the AOSP
+                // removal below still runs, invisibly, so the row lifecycle is unchanged.
+                if (event.animationType == ANIMATION_TYPE_HEADS_UP_DISAPPEAR
+                        && !event.headsUpFromBottom) {
+                    LoxyNotchDetach.disappear(changingView, mHostLayout.isExpanded());
+                }
                 Runnable endRunnable = null;
                 mTmpState.copyFrom(changingView.getViewState());
                 if (changingView.getParent() == null) {
