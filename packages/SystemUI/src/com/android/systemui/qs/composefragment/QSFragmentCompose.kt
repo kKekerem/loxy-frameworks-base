@@ -122,6 +122,7 @@ import com.android.systemui.keyboard.shortcut.ui.composable.InteractionsConfig
 import com.android.systemui.keyboard.shortcut.ui.composable.ProvideShortcutHelperIndication
 import com.android.systemui.lifecycle.repeatWhenAttached
 import com.android.systemui.lifecycle.setSnapshotBinding
+import com.android.systemui.loxy.qs.LoxyQsPanel
 import com.android.systemui.log.table.TableLogBuffer
 import com.android.systemui.media.controls.ui.view.MediaHost
 import com.android.systemui.media.remedia.shared.flag.MediaControlsInComposeFlag
@@ -898,7 +899,8 @@ constructor(
                                     MediaObject(
                                         mediaHost = viewModel.qsMediaHost,
                                         mediaViewModelFactory = viewModel.mediaViewModelFactory,
-                                        mediaPresentationStyle = MediaPresentationStyle.Default,
+                                        mediaPresentationStyle =
+                                            LoxyQsPanel.mediaStyle(MediaPresentationStyle.Default),
                                         onSwipeToDismiss = viewModel::onMediaSwipeToDismiss,
                                         behavior = viewModel.qsMediaUiBehavior,
                                         visible = isListening,
@@ -927,6 +929,16 @@ constructor(
                                 tiles = TileGrid,
                                 media = Media,
                                 mediaInRow = viewModel.qsMediaInRow,
+                                loxyBrightnessColumn =
+                                    if (viewModel.isBrightnessSliderVisible) {
+                                        @Composable {
+                                            LoxyQsPanel.BrightnessColumn(
+                                                containerViewModel.brightnessSliderViewModel
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
                             )
                         }
                     }
@@ -1423,7 +1435,26 @@ fun QuickQuickSettingsLayout(
     tiles: @Composable () -> Unit,
     media: @Composable () -> Unit,
     mediaInRow: Boolean,
+    loxyBrightnessColumn: (@Composable () -> Unit)? = null,
 ) {
+    // Loxy: QS_SLIDER_STYLE "vertical" (default) shows brightness + volume as columns.
+    if (!mediaInRow && LoxyQsPanel.verticalSliders()) {
+        Column(
+            verticalArrangement = spacedBy(QuickSettingsShade.Dimensions.VerticalPadding),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            LoxyQsPanel.TilesWithColumns(
+                tiles = tiles,
+                columns = {
+                    loxyBrightnessColumn?.invoke()
+                    LoxyQsPanel.VolumeColumn()
+                },
+                columnCount = if (loxyBrightnessColumn != null) 2 else 1,
+            )
+            media()
+        }
+        return
+    }
     if (mediaInRow) {
         Row(
             horizontalArrangement = spacedBy(QuickSettingsShade.Dimensions.HorizontalPadding),

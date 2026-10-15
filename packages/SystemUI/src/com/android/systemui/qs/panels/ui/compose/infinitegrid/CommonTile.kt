@@ -126,7 +126,8 @@ fun LargeTileContent(
     modifier: Modifier = Modifier,
     isVisible: () -> Boolean = { true },
     accessibilityUiState: AccessibilityUiState? = null,
-    iconShape: RoundedCornerShape = RoundedCornerShape(CommonTileDefaults.InactiveIconCornerRadius),
+    iconShape: androidx.compose.foundation.shape.CornerBasedShape =
+        RoundedCornerShape(CommonTileDefaults.InactiveIconCornerRadius),
     textScale: () -> Float = { 1f },
     toggleClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,

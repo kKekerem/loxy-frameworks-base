@@ -16,9 +16,13 @@
 
 package com.android.systemui.qs.panels.ui.compose
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.android.compose.animation.scene.ContentScope
+import com.android.systemui.loxy.qs.LoxyQsPanel
 import com.android.systemui.qs.panels.ui.viewmodel.TileGridViewModel
 
 /**
@@ -34,13 +38,30 @@ fun ContentScope.TileGrid(
     enableRevealEffect: Boolean = false,
 ) {
     val gridLayout = viewModel.gridLayout
-    val tiles = viewModel.tileViewModels
-    with(gridLayout) {
-        TileGrid(
-            tiles = tiles,
-            modifier = modifier,
-            listening = listening,
-            enableRevealEffect = enableRevealEffect,
-        )
+    val allTiles = viewModel.tileViewModels
+    // Loxy: connectivity tiles form one large module above the grid (still editable as tiles).
+    val (moduleTiles, tiles) =
+        LoxyQsPanel.splitConnectivity(allTiles, LoxyQsPanel.connectivityEnabled())
+    if (moduleTiles.isEmpty()) {
+        with(gridLayout) {
+            TileGrid(
+                tiles = tiles,
+                modifier = modifier,
+                listening = listening,
+                enableRevealEffect = enableRevealEffect,
+            )
+        }
+        return
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LoxyQsPanel.ConnectivityModule(tiles = moduleTiles, listening = listening)
+        with(gridLayout) {
+            TileGrid(
+                tiles = tiles,
+                modifier = modifier,
+                listening = listening,
+                enableRevealEffect = enableRevealEffect,
+            )
+        }
     }
 }

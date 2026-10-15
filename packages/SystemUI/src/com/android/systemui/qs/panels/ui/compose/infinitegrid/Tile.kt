@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -170,7 +171,7 @@ fun ContentScope.Tile(
                 tile.state.collect { value = it.toIconProvider() }
             }
 
-        val colors = TileDefaults.getColorForState(uiState, iconOnly)
+        val colors = TileDefaults.loxyColorForState(uiState, iconOnly)
         val hapticsViewModel: TileHapticsViewModel =
             rememberViewModel(traceName = "TileHapticsViewModel") {
                 tileHapticsViewModelFactory.create(tile)
@@ -366,7 +367,9 @@ private fun TileExpandable(
 ) {
     Expandable(
         expandable = expandable,
-        controller = rememberExpandableController(color = color, shape = shape),
+        // Loxy: the squircle is applied by clip(shape); transitions need a rounded rect.
+        controller =
+            rememberExpandableController(color = color, shape = LoxyQsTiles.transitionShape(shape)),
         modifier =
             modifier
                 .clip(shape)
@@ -414,7 +417,7 @@ fun SmallStaticTile(
     modifier: Modifier = Modifier,
     onClick: () -> Unit = {},
 ) {
-    val colors = TileDefaults.getColorForState(uiState = uiState, iconOnly = true)
+    val colors = TileDefaults.loxyColorForState(uiState = uiState, iconOnly = true)
 
     Box(
         modifier
@@ -438,7 +441,7 @@ fun LargeStaticTile(
     modifier: Modifier = Modifier,
     onClick: () -> Unit = {},
 ) {
-    val colors = TileDefaults.getColorForState(uiState = uiState, iconOnly = false)
+    val colors = TileDefaults.loxyColorForState(uiState = uiState, iconOnly = false)
 
     Box(
         modifier
@@ -608,6 +611,15 @@ private object TileDefaults {
         }
     }
 
+    /** Loxy: LTD colours (accent when active, LTD card otherwise) on top of the stock ones. */
+    @Composable
+    fun loxyColorForState(uiState: TileUiState, iconOnly: Boolean): TileColors =
+        LoxyQsTiles.tileColors(
+            stock = getColorForState(uiState, iconOnly),
+            visualState = uiState.visualState,
+            dualTarget = uiState.handlesToggleClick && !iconOnly,
+        )
+
     @Composable
     fun iconRadius(uiState: TileUiState): Dp {
         val stock =
@@ -633,7 +645,7 @@ private object TileDefaults {
     }
 
     @Composable
-    fun animateIconShapeAsState(uiState: TileUiState): State<RoundedCornerShape> {
+    fun animateIconShapeAsState(uiState: TileUiState): State<CornerBasedShape> {
         return animateShapeAsState(
             targetValue = iconRadius(uiState),
             label = "QSTileIconCornerRadius",
@@ -641,12 +653,13 @@ private object TileDefaults {
     }
 
     @Composable
-    fun animateTileShapeAsState(uiState: TileUiState): State<RoundedCornerShape> {
+    fun animateTileShapeAsState(uiState: TileUiState): State<CornerBasedShape> {
         return animateShapeAsState(targetValue = tileRadius(uiState), label = "QSTileCornerRadius")
     }
 
+    // Loxy: G2 squircle (LoxySquircle) instead of circular corners; the radius still animates.
     @Composable
-    fun animateShapeAsState(targetValue: Dp, label: String): State<RoundedCornerShape> {
+    fun animateShapeAsState(targetValue: Dp, label: String): State<CornerBasedShape> {
         val animatedCornerRadius by animateDpAsState(targetValue = targetValue, label = label)
 
         return remember {
@@ -656,7 +669,7 @@ private object TileDefaults {
                         return with(density) { animatedCornerRadius.toPx() }
                     }
                 }
-            mutableStateOf(RoundedCornerShape(corner))
+            mutableStateOf<CornerBasedShape>(LoxyQsTiles.shape(corner))
         }
     }
 }

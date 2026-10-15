@@ -51,7 +51,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.padding as loxyPadding
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import com.android.systemui.loxy.LoxyIslandBridge
+import com.android.systemui.loxy.ui.LoxySliderThumb
+import com.android.systemui.loxy.ui.LoxySliderTrack
+import com.android.systemui.loxy.ui.loxySliderColors
+import com.android.systemui.loxy.ui.rememberLoxyColors
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -192,17 +199,26 @@ fun BrightnessSlider(
         }
     }
 
+    // Loxy Tasarım Dili: 6 dp rail, accent fill, white knob, line icon in front of the rail.
+    val loxyColors = rememberLoxyColors()
+    val loxyColorsM3 = loxySliderColors(loxyColors)
+    val loxyIconColor = loxyColors.text1
     Slider(
         value = animatedValue,
         valueRange = floatValueRange,
         enabled = enabled,
-        colors = colors,
+        colors = loxyColorsM3,
         onValueChange = {
             if (enabled) {
                 if (!overriddenByAppState) {
                     hapticsViewModel.onValueChange(it)
                     value = it.toInt()
                     onDrag(value)
+                    LoxyIslandBridge.onBrightness(
+                        context,
+                        (value - valueRange.first).toFloat() /
+                            (valueRange.last - valueRange.first).coerceAtLeast(1),
+                    )
                 }
             }
         },
@@ -229,94 +245,25 @@ fun BrightnessSlider(
                             onRestrictedClick(restriction)
                         }
                     }
-                },
-        interactionSource = interactionSource,
-        thumb = {
-            SliderDefaults.Thumb(
-                interactionSource = interactionSource,
-                enabled = enabled,
-                thumbSize = DpSize(dimensions.thumbWidth, dimensions.thumbHeight),
-                colors = colors,
-            )
-        },
-        track = { sliderState ->
-            var showIconActive by remember { mutableStateOf(true) }
-            val iconActiveAlphaAnimatable = remember {
-                Animatable(
-                    initialValue = 1f,
-                    typeConverter = Float.VectorConverter,
-                    label = "iconActiveAlpha",
-                )
-            }
-
-            val iconInactiveAlphaAnimatable = remember {
-                Animatable(
-                    initialValue = 0f,
-                    typeConverter = Float.VectorConverter,
-                    label = "iconInactiveAlpha",
-                )
-            }
-
-            LaunchedEffect(iconActiveAlphaAnimatable, iconInactiveAlphaAnimatable, showIconActive) {
-                if (showIconActive) {
-                    launch { iconActiveAlphaAnimatable.appear() }
-                    launch { iconInactiveAlphaAnimatable.disappear() }
-                } else {
-                    launch { iconActiveAlphaAnimatable.disappear() }
-                    launch { iconInactiveAlphaAnimatable.appear() }
                 }
-            }
-
-            SliderDefaults.Track(
-                sliderState = sliderState,
-                modifier =
-                    Modifier.motionTestValues {
-                            iconActiveAlphaAnimatable.value exportAs
-                                BrightnessSliderMotionTestKeys.ActiveIconAlpha
-                            iconInactiveAlphaAnimatable.value exportAs
-                                BrightnessSliderMotionTestKeys.InactiveIconAlpha
+                .drawBehind {
+                    val s = LOXY_ICON.toPx()
+                    translate(0f, (size.height - s) / 2f) {
+                        with(painter) {
+                            draw(Size(s, s), colorFilter = ColorFilter.tint(loxyIconColor))
                         }
-                        .height(dimensions.trackHeight)
-                        .drawWithContent {
-                            drawContent()
-
-                            val yOffset = size.height / 2 - iconSize.toSize().height / 2
-                            val activeTrackStart = 0f
-                            val activeTrackEnd =
-                                size.width * sliderState.coercedValueAsFraction -
-                                    ThumbTrackGapSize.toPx()
-                            val inactiveTrackStart = activeTrackEnd + ThumbTrackGapSize.toPx() * 2
-                            val inactiveTrackEnd = size.width
-
-                            val activeTrackWidth = activeTrackEnd - activeTrackStart
-                            val inactiveTrackWidth = inactiveTrackEnd - inactiveTrackStart
-
-                            if (
-                                iconSize.toSize().width <
-                                    inactiveTrackWidth - IconPadding.toPx() * 2
-                            ) {
-                                showIconActive = false
-                                trackIcon(
-                                    Offset(inactiveTrackEnd, yOffset),
-                                    inactiveIconColor,
-                                    iconInactiveAlphaAnimatable.value,
-                                )
-                            } else if (
-                                iconSize.toSize().width < activeTrackWidth - IconPadding.toPx() * 2
-                            ) {
-                                showIconActive = true
-                                trackIcon(
-                                    Offset(activeTrackEnd, yOffset),
-                                    activeIconColor,
-                                    iconActiveAlphaAnimatable.value,
-                                )
-                            }
-                        },
-                trackCornerSize = SliderTrackRoundedCorner,
-                trackInsideCornerSize = 2.dp,
-                drawStopIndicator = null,
-                thumbTrackGapSize = ThumbTrackGapSize,
-                colors = colors,
+                    }
+                }
+                .loxyPadding(start = LOXY_ICON + 12.dp),
+        interactionSource = interactionSource,
+        thumb = { LoxySliderThumb(interactionSource = interactionSource, enabled = enabled) },
+        track = { sliderState ->
+            LoxySliderTrack(
+                sliderState = sliderState,
+                colors = loxyColorsM3,
+                enabled = enabled,
+                vertical = false,
+                touchSize = dimensions.trackHeight,
             )
         },
     )
@@ -482,6 +429,9 @@ data class BrightnessSliderDimensions(
             )
     }
 }
+
+/** Loxy: size of the line icon drawn in front of the LTD rail. */
+private val LOXY_ICON = 22.dp
 
 private object InternalDimensions {
     val SliderTrackRoundedCorner = 12.dp

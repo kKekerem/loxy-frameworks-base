@@ -41,6 +41,11 @@ constructor(
     override fun start() {
         LoxyPrefs.init(context)
         try {
+            LoxyIslandBridge.start(context)
+        } catch (e: RuntimeException) {
+            Log.e("LoxyCoreStartable", "Capsule bridge unavailable", e)
+        }
+        try {
             edgeLightController.start()
         } catch (e: RuntimeException) {
             Log.e("LoxyCoreStartable", "Edge lighting unavailable", e)

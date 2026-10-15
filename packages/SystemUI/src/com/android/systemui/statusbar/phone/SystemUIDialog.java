@@ -410,6 +410,8 @@ public class SystemUIDialog extends AlertDialog {
 
         mDelegate.onStart(this);
         start();
+        // Loxy: LTD dialog card (squircle, DIALOG material) and pill switches.
+        com.android.systemui.loxy.dialog.LoxyDialogs.style(this);
     }
 
     /**

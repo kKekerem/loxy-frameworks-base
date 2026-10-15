@@ -39,6 +39,7 @@ import com.android.compose.modifiers.thenIf
 import com.android.systemui.brightness.ui.compose.BrightnessSliderContainer
 import com.android.systemui.brightness.ui.compose.ContainerColors
 import com.android.systemui.compose.modifiers.sysuiResTag
+import com.android.systemui.loxy.qs.LoxyQsPanel
 import com.android.systemui.loxy.rememberLoxyString
 import com.android.systemui.media.remedia.ui.compose.Media
 import com.android.systemui.media.remedia.ui.compose.MediaPresentationStyle
@@ -111,7 +112,8 @@ fun ContentScope.QuickSettingsContent(
                     Element(key = Media.Elements.MediaCarousel, modifier = Modifier) {
                         Media(
                             viewModelFactory = viewModel.mediaViewModelFactory,
-                            presentationStyle = MediaPresentationStyle.Default,
+                            presentationStyle =
+                                LoxyQsPanel.mediaStyle(MediaPresentationStyle.Default),
                             behavior = QuickSettingsContainerViewModel.mediaUiBehavior,
                             onDismissed = viewModel::onMediaSwipeToDismiss,
                             mediaSquishiness = mediaSquishiness,
@@ -125,6 +127,12 @@ fun ContentScope.QuickSettingsContent(
                 }
             },
         mediaInRow = mediaInRow,
+        loxyBrightnessColumn =
+            if (viewModel.isBrightnessSliderVisible) {
+                @Composable { LoxyQsPanel.BrightnessColumn(viewModel.brightnessSliderViewModel) }
+            } else {
+                null
+            },
         modifier =
             modifier
                 .element(Elements.QuickSettingsContent)
@@ -140,10 +148,30 @@ private fun QuickSettingsPanelLayout(
     media: @Composable () -> Unit,
     mediaInRow: Boolean,
     modifier: Modifier = Modifier,
+    loxyBrightnessColumn: (@Composable () -> Unit)? = null,
 ) {
     // Loxy: QS_SLIDER_POSITION "bottom" moves the brightness slider below the tiles.
     val sliderAtBottom by rememberLoxyString(LoxyKeys.QS_SLIDER_POSITION, "top")
     val brightnessLast = sliderAtBottom == "bottom"
+    // Loxy: QS_SLIDER_STYLE "vertical" (default) shows brightness + volume as columns.
+    if (!mediaInRow && LoxyQsPanel.verticalSliders()) {
+        Column(
+            verticalArrangement = spacedBy(QuickSettingsShade.Dimensions.VerticalPadding),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = modifier,
+        ) {
+            LoxyQsPanel.TilesWithColumns(
+                tiles = tiles,
+                columns = {
+                    loxyBrightnessColumn?.invoke()
+                    LoxyQsPanel.VolumeColumn()
+                },
+                columnCount = if (loxyBrightnessColumn != null) 2 else 1,
+            )
+            media()
+        }
+        return
+    }
     if (mediaInRow) {
         Column(
             verticalArrangement = spacedBy(QuickSettingsShade.Dimensions.VerticalPadding),

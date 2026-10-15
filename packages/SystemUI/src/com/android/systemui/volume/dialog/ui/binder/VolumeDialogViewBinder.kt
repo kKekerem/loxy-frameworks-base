@@ -38,6 +38,7 @@ import com.android.systemui.common.ui.view.onApplyWindowInsets
 import com.android.systemui.common.ui.view.updateMargin
 import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.loxy.volume.LoxyVolumeDialog
+import com.android.systemui.loxy.volume.LoxyVolumeMixer
 import com.android.systemui.res.R
 import com.android.systemui.util.kotlin.awaitCancellationThenDispose
 import com.android.systemui.util.view.listenToComputeInternalInsets
@@ -193,6 +194,13 @@ constructor(
             LoxyVolumeDialog.mirrorToLeft(root)
         }
         LoxyVolumeDialog.applyMaterial(root)
+        if (isVolumeDialogVertical) {
+            // Loxy: dragged position (VOLUME_X/Y) and the per-app mixer (VOLUME_MIXER).
+            LoxyVolumeDialog.applyFreePosition(dialog, root)
+            LoxyVolumeMixer.attach(root, true, loxyEnterDirection < 0)?.let { mixer ->
+                launchTraced("VDVB#loxyMixer") { viewModel.addTouchableBounds(mixer) }
+            }
+        }
     }
 
     private fun CoroutineScope.animateVisibility(

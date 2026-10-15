@@ -44,6 +44,7 @@ import com.android.systemui.user.data.repository.UserRepository
 import com.android.systemui.util.settings.SecureSettings
 import com.android.systemui.util.settings.SettingsProxyExt.observerFlow
 import com.android.systemui.utils.coroutines.flow.mapLatestConflated
+import com.loxy.common.LoxyKeys
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -130,13 +131,24 @@ constructor(
                     .observerFlow(UserHandle.USER_ALL, Settings.Secure.DOZE_ALWAYS_ON)
                     .onStart { emit(Unit) },
                 configurationInteractor.onAnyConfigurationChange,
-                ::Triple,
-            )
+                // Loxy: AOD_STYLE "dim_wallpaper" shows the wallpaper dimmed behind the AOD.
+                secureSettings
+                    .observerFlow(UserHandle.USER_ALL, LoxyKeys.AOD_STYLE)
+                    .onStart { emit(Unit) },
+            ) { _, _, _, _ ->
+                Unit
+            }
             .map {
                 val aodEnabled = secureSettings.getInt(Settings.Secure.DOZE_ALWAYS_ON, 0) == 1
                 val wallpaperEnabled =
                     secureSettings.getInt(Settings.Secure.DOZE_ALWAYS_ON_WALLPAPER_ENABLED, 0) == 1
-                aodEnabled && wallpaperEnabled && configEnabled()
+                val loxyDimWallpaper =
+                    try {
+                        secureSettings.getString(LoxyKeys.AOD_STYLE) == "dim_wallpaper"
+                    } catch (e: RuntimeException) {
+                        false
+                    }
+                aodEnabled && (loxyDimWallpaper || (wallpaperEnabled && configEnabled()))
             }
             .flowOn(bgDispatcher)
 

@@ -20,7 +20,13 @@ import android.view.View
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Alignment
+import com.android.systemui.loxy.ui.LoxySliderThumb
+import com.android.systemui.loxy.ui.LoxySliderTrack
+import com.android.systemui.loxy.ui.loxySliderColors
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
@@ -123,6 +129,8 @@ private fun VolumeDialogSlider(
     val collectedSliderStateModel by viewModel.state.collectAsStateWithLifecycle(null)
     val sliderStateModel = collectedSliderStateModel ?: return
     val interactionSource = remember { MutableInteractionSource() }
+    // Loxy Tasarım Dili: 6 dp rail with accent fill and a white 22/26 dp knob.
+    val loxyColors = loxySliderColors()
 
     LaunchedEffect(interactionSource) {
         interactionSource.interactions.collect {
@@ -149,7 +157,7 @@ private fun VolumeDialogSlider(
         isEnabled = !sliderStateModel.isDisabled,
         isReverseDirection = true,
         isVertical = isVolumeDialogVertical,
-        colors = colors,
+        colors = loxyColors,
         interactionSource = interactionSource,
         haptics =
             Haptics.Enabled(
@@ -165,45 +173,28 @@ private fun VolumeDialogSlider(
             ),
         stepDistance = 1f,
         track = { sliderState ->
-            SliderTrack(
-                sliderState,
-                colors = colors,
-                isEnabled = !sliderStateModel.isDisabled,
-                isVertical = isVolumeDialogVertical,
-                activeTrackEndIcon = { iconsState ->
-                    SliderIcon(
-                        icon = {
-                            Icon(
-                                icon = sliderStateModel.icon,
-                                tint = null,
-                                modifier = Modifier.size(dimensions.iconSize),
-                            )
-                        },
-                        isVisible = !iconsState.isInactiveTrackEndIconVisible,
+            Box(contentAlignment = Alignment.BottomCenter) {
+                LoxySliderTrack(
+                    sliderState = sliderState,
+                    colors = loxyColors,
+                    enabled = !sliderStateModel.isDisabled,
+                    vertical = isVolumeDialogVertical,
+                    touchSize = dimensions.trackSize,
+                )
+                if (isVolumeDialogVertical) {
+                    // Stream icon under the rail's start (the knob passes over it).
+                    Icon(
+                        icon = sliderStateModel.icon,
+                        tint = null,
+                        modifier = Modifier.padding(bottom = 2.dp).size(dimensions.iconSize),
                     )
-                },
-                inactiveTrackEndIcon = { iconsState ->
-                    SliderIcon(
-                        icon = {
-                            Icon(
-                                icon = sliderStateModel.icon,
-                                tint = null,
-                                modifier = Modifier.size(dimensions.iconSize),
-                            )
-                        },
-                        isVisible = iconsState.isInactiveTrackEndIconVisible,
-                    )
-                },
-                trackSize = dimensions.trackSize,
-            )
+                }
+            }
         },
-        thumb = { sliderState, interactions ->
-            SliderDefaults.Thumb(
-                sliderState = sliderState,
+        thumb = { _, interactions ->
+            LoxySliderThumb(
                 interactionSource = interactions,
                 enabled = !sliderStateModel.isDisabled,
-                colors = colors,
-                thumbSize = DpSize(dimensions.thumbWidth, dimensions.thumbHeight),
             )
         },
         accessibilityParams = AccessibilityParams(contentDescription = sliderStateModel.label),
