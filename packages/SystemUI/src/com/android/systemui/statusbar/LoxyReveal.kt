@@ -30,6 +30,7 @@ object LoxyReveal {
             "crt" -> CrtReveal
             "crystal" -> CrystalReveal
             "sweep" -> LinearSideLightRevealEffect(isVertical = true)
+            "notch" -> NotchReveal
             "fade" -> FadeReveal
             else -> null // "off" / unknown: AOSP default
         }
@@ -61,6 +62,31 @@ object LoxyReveal {
             scrim.revealGradientEndColorAlpha = 1f - getPercentPastThreshold(amount, 0.85f)
             // Taller than wide: the crystal silhouette.
             scrim.setRevealGradientBounds(w / 2 - r * 0.62f, h / 2 - r, w / 2 + r * 0.62f, h / 2 + r)
+        }
+    }
+
+    /**
+     * The picture is pulled into the camera (notch or hole) at the top: the lit area narrows
+     * first, travels up to the camera and vanishes there. Screen on plays it backwards.
+     * Without a cutout the top centre is used.
+     */
+    object NotchReveal : LightRevealEffect {
+        override fun setRevealAmountOnScrim(amount: Float, scrim: LightRevealScrim) {
+            val w = scrim.viewWidth.toFloat()
+            val h = scrim.viewHeight.toFloat()
+            val cut = scrim.rootWindowInsets?.displayCutout?.boundingRectTop?.takeUnless { it.isEmpty }
+            val tx = cut?.exactCenterX() ?: (w / 2f)
+            val ty = cut?.exactCenterY() ?: (h * 0.015f)
+            val pull = 1f - amount
+            // Width goes first (amount^2), height follows linearly: a tall sliver rising.
+            val cx = w / 2f + (tx - w / 2f) * pull
+            val cy = h / 2f + (ty - h / 2f) * minOf(1f, pull * 1.25f)
+            val halfW = w * 0.9f * amount * amount + w * 0.006f
+            val halfH = h * 0.9f * amount + h * 0.004f
+            scrim.interpolatedRevealAmount = amount
+            scrim.startColorAlpha = 0f
+            scrim.revealGradientEndColorAlpha = if (amount >= 0.999f) 0f else 1f
+            scrim.setRevealGradientBounds(cx - halfW, cy - halfH, cx + halfW, cy + halfH)
         }
     }
 
