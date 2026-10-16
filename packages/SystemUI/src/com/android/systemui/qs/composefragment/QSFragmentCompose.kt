@@ -1479,7 +1479,25 @@ fun QuickSettingsLayout(
     tiles: @Composable () -> Unit,
     media: @Composable () -> Unit,
     mediaInRow: Boolean,
+    loxyBrightnessColumn: (@Composable () -> Unit)? = null,
 ) {
+    if (!mediaInRow && LoxyQsPanel.verticalSliders()) {
+        Column(
+            verticalArrangement = spacedBy(QuickSettingsShade.Dimensions.VerticalPadding),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            LoxyQsPanel.TilesWithColumns(
+                tiles = tiles,
+                columns = {
+                    loxyBrightnessColumn?.invoke()
+                    LoxyQsPanel.VolumeColumn()
+                },
+                columnCount = if (loxyBrightnessColumn != null) 2 else 1,
+            )
+            media()
+        }
+        return
+    }
     if (mediaInRow) {
         Column(
             verticalArrangement = spacedBy(QuickSettingsShade.Dimensions.VerticalPadding),
