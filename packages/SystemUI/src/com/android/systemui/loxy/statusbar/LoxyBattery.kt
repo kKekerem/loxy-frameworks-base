@@ -66,7 +66,7 @@ fun LoxyStatusBarBattery(
     height: Dp,
     modifier: Modifier = Modifier,
 ) {
-    val style by rememberLoxyString(LoxyKeys.SB_BATTERY_STYLE, LoxyBatteryStyle.ICON)
+    val style by rememberLoxyString(LoxyKeys.SB_BATTERY_STYLE, LoxyBatteryStyle.PILL)
     if (!LoxyBatteryStyle.isCustom(style)) {
         UnifiedBattery(
             viewModel = viewModel,
@@ -76,7 +76,7 @@ fun LoxyStatusBarBattery(
         return
     }
 
-    val percentSetting by rememberLoxyBool(LoxyKeys.SB_BATTERY_PERCENT, false)
+    val percentSetting by rememberLoxyBool(LoxyKeys.SB_BATTERY_PERCENT, true)
     val showPercent = percentSetting || style == LoxyBatteryStyle.TEXT
     val density = LocalDensity.current
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl

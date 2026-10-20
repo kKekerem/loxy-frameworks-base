@@ -54,8 +54,9 @@ public class AdaptiveIcon extends LayerDrawable {
                 new AdaptiveIconShapeDrawable(context.getResources()),
                 foreground
         });
-        final int insetPx = context.getResources().getDimensionPixelSize(insetResId);
-        setLayerInset(1 /* index */, insetPx, insetPx, insetPx, insetPx);
+        // Loxy OS / One UI 7: bare tinted icon (no background square/circle tile)
+        getDrawable(0).setAlpha(0);
+        setLayerInset(1 /* index */, 0, 0, 0, 0);
         mAdaptiveConstantState = new AdaptiveConstantState(context, foreground);
     }
 
@@ -96,8 +97,10 @@ public class AdaptiveIcon extends LayerDrawable {
      */
     public void setBackgroundColor(int color) {
         mBackgroundColor = color;
-        getDrawable(0).setColorFilter(color, PorterDuff.Mode.SRC_ATOP);
-        Log.d(TAG, "Setting background color " + mBackgroundColor);
+        getDrawable(0).setAlpha(0);
+        if (getDrawable(1) != null) {
+            getDrawable(1).setColorFilter(color, PorterDuff.Mode.SRC_IN);
+        }
         mAdaptiveConstantState.mColor = color;
     }
 

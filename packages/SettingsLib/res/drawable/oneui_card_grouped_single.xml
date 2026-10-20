@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="?android:attr/colorControlHighlight">
+    <item android:id="@android:id/mask">
+        <shape android:shape="rectangle">
+            <corners
+                android:topLeftRadius="@dimen/settingslib_card_corner_radius"
+                android:topRightRadius="@dimen/settingslib_card_corner_radius"
+                android:bottomLeftRadius="@dimen/settingslib_card_corner_radius"
+                android:bottomRightRadius="@dimen/settingslib_card_corner_radius" />
+            <solid android:color="@android:color/white" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <corners
+                android:topLeftRadius="@dimen/settingslib_card_corner_radius"
+                android:topRightRadius="@dimen/settingslib_card_corner_radius"
+                android:bottomLeftRadius="@dimen/settingslib_card_corner_radius"
+                android:bottomRightRadius="@dimen/settingslib_card_corner_radius" />
+            <solid android:color="?android:attr/colorBackgroundFloating" />
+        </shape>
+    </item>
+</ripple>

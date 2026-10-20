@@ -245,7 +245,10 @@ public class NotificationTopLineView extends ViewGroup {
                 if (!isFirstVisibleChild) {
                     start += params.getMarginStart();
                 }
-                int end = start + child.getMeasuredWidth();
+                int endMargin = Math.max(mHeaderTextMarginEnd, isRtl ? mPaddingLeft : mPaddingRight);
+                int maxEnd = Math.max(0, width - endMargin);
+                if (start > maxEnd) start = maxEnd;
+                int end = Math.min(maxEnd, start + child.getMeasuredWidth());
                 int layoutLeft = isRtl ? width - end : start;
                 int layoutRight = isRtl ? width - start : end;
                 start = end + params.getMarginEnd();
@@ -351,7 +354,7 @@ public class NotificationTopLineView extends ViewGroup {
                 newSize = 0;
             }
 
-            int childWidthSpec = MeasureSpec.makeMeasureSpec(newSize, MeasureSpec.AT_MOST);
+            int childWidthSpec = MeasureSpec.makeMeasureSpec(newSize, MeasureSpec.EXACTLY);
             targetView.measure(childWidthSpec, mHeightSpec);
             mOverflow -= oldWidth - newSize;
 
@@ -361,7 +364,7 @@ public class NotificationTopLineView extends ViewGroup {
                 if (targetDivider != null && targetDivider.getVisibility() != GONE) {
                     mViewsToDisappear.add(targetDivider);
                     int oldDividerWidth = targetDivider.getMeasuredWidth();
-                    int dividerWidthSpec = MeasureSpec.makeMeasureSpec(0, MeasureSpec.AT_MOST);
+                    int dividerWidthSpec = MeasureSpec.makeMeasureSpec(0, MeasureSpec.EXACTLY);
                     targetDivider.measure(dividerWidthSpec, mHeightSpec);
                     mOverflow -= (oldDividerWidth + getHorizontalMargins(targetDivider));
                 }
@@ -370,7 +373,7 @@ public class NotificationTopLineView extends ViewGroup {
                 // We're now under-flowing, so regrow the last view.
                 final int regrowCurrentSize = mRegrowView.getMeasuredWidth();
                 final int maxSize = regrowCurrentSize - mOverflow;
-                int regrowWidthSpec = MeasureSpec.makeMeasureSpec(maxSize, MeasureSpec.AT_MOST);
+                int regrowWidthSpec = MeasureSpec.makeMeasureSpec(maxSize, MeasureSpec.EXACTLY);
                 mRegrowView.measure(regrowWidthSpec, mHeightSpec);
                 finish();
                 return this;

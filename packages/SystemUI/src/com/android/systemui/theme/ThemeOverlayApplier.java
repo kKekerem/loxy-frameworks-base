@@ -173,6 +173,7 @@ public class ThemeOverlayApplier implements Dumpable {
                 Sets.newHashSet(OVERLAY_CATEGORY_ICON_LAUNCHER));
         mTargetPackageToCategories.put(mThemePickerPackage,
                 Sets.newHashSet(OVERLAY_CATEGORY_ICON_THEME_PICKER));
+        mCategoryToTargetPackage.put(OVERLAY_CATEGORY_SYSTEM_PALETTE, ANDROID_PACKAGE);
         mCategoryToTargetPackage.put(OVERLAY_CATEGORY_ACCENT_COLOR, ANDROID_PACKAGE);
         mCategoryToTargetPackage.put(OVERLAY_CATEGORY_DYNAMIC_COLOR, ANDROID_PACKAGE);
         mCategoryToTargetPackage.put(OVERLAY_CATEGORY_FONT, ANDROID_PACKAGE);
@@ -210,6 +211,7 @@ public class ThemeOverlayApplier implements Dumpable {
             final Set<String> overlayCategoriesToDisable = new HashSet<>(THEME_CATEGORIES);
             final Set<String> targetPackagesToQuery = overlayCategoriesToDisable.stream()
                     .map(category -> mCategoryToTargetPackage.get(category))
+                    .filter(java.util.Objects::nonNull)
                     .collect(Collectors.toSet());
             final List<OverlayInfo> overlays = new ArrayList<>();
             targetPackagesToQuery.forEach(targetPackage -> overlays.addAll(mOverlayManager

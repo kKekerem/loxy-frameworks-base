@@ -19,31 +19,31 @@
     <color name="foreground_material_dark">@color/white</color>
     <color name="foreground_material_light">@color/black</color>
 
-    <color name="background_material_dark">@color/material_grey_850</color>
-    <color name="background_material_light">@color/material_grey_50</color>
-    <color name="background_floating_material_dark">@color/material_grey_800</color>
+    <color name="background_material_dark">#ff0d0e12</color>
+    <color name="background_material_light">#fff2f2f7</color>
+    <color name="background_floating_material_dark">#ff181a20</color>
     <color name="background_floating_material_light">@color/white</color>
 
-    <color name="primary_material_dark">@color/material_grey_900</color>
-    <color name="primary_material_light">@color/material_grey_100</color>
-    <color name="primary_material_settings">@color/material_blue_grey_900</color>
-    <color name="primary_material_settings_light">@color/material_grey_100</color>
-    <color name="primary_dark_material_dark">@color/black</color>
-    <color name="primary_dark_material_light">@color/material_grey_600</color>
-    <color name="primary_dark_material_light_light_status_bar">@color/material_grey_300</color>
-    <color name="primary_dark_material_settings">@color/material_blue_grey_950</color>
-    <color name="primary_dark_material_settings_light">@color/material_grey_300</color>
+    <color name="primary_material_dark">#ff0d0e12</color>
+    <color name="primary_material_light">#fff2f2f7</color>
+    <color name="primary_material_settings">#ff0d0e12</color>
+    <color name="primary_material_settings_light">#fff2f2f7</color>
+    <color name="primary_dark_material_dark">#ff0d0e12</color>
+    <color name="primary_dark_material_light">#fff2f2f7</color>
+    <color name="primary_dark_material_light_light_status_bar">#fff2f2f7</color>
+    <color name="primary_dark_material_settings">#ff0d0e12</color>
+    <color name="primary_dark_material_settings_light">#fff2f2f7</color>
 
     <color name="secondary_material_settings">@color/material_blue_grey_800</color>
     <color name="secondary_material_settings_light">@color/material_grey_200</color>
     <color name="tertiary_material_settings">@color/material_blue_grey_700</color>
     <color name="quaternary_material_settings">@color/material_blue_grey_200</color>
 
-    <color name="accent_material_light">@color/material_deep_teal_500</color>
-    <color name="accent_material_dark">@color/material_deep_teal_200</color>
+    <color name="accent_material_light">#ff387aff</color>
+    <color name="accent_material_dark">#ff5c95ff</color>
 
-    <color name="button_material_dark">#ff5a595b</color>
-    <color name="button_material_light">#ffd6d7d7</color>
+    <color name="button_material_dark">#ff22252e</color>
+    <color name="button_material_light">#ffe5e7ef</color>
     <color name="error_color_material_dark">#ff7043</color><!-- deep orange 400 -->
     <color name="error_color_material_light">#ff5722</color><!-- deep orange 500 -->
 
@@ -89,9 +89,9 @@
     <color name="material_grey_50">#fffafafa</color>
 
     <color name="material_deep_teal_100">#ffb2dfdb</color>
-    <color name="material_deep_teal_200">#ff80cbc4</color>
-    <color name="material_deep_teal_300">#ff4db6ac</color>
-    <color name="material_deep_teal_500">#ff008577</color>
+    <color name="material_deep_teal_200">#ff5c95ff</color>
+    <color name="material_deep_teal_300">#ff4a88ff</color>
+    <color name="material_deep_teal_500">#ff387aff</color>
 
     <color name="material_blue_grey_200">#ffb0bec5</color>
     <color name="material_blue_grey_700">#ff455a64</color>

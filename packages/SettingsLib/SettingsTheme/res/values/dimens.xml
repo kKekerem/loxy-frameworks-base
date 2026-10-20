@@ -20,7 +20,15 @@
     <dimen name="app_preference_padding_start">?android:attr/listPreferredItemPaddingStart</dimen>
     <dimen name="app_icon_min_width">56dp</dimen>
     <dimen name="two_target_min_width">72dp</dimen>
-    <dimen name="settingslib_dialogCornerRadius">8dp</dimen>
+    <dimen name="settingslib_dialogCornerRadius">28dp</dimen>
+    <!-- One UI 7 grouped squircle cards and layout hierarchy -->
+    <dimen name="settingslib_card_corner_radius">24dp</dimen>
+    <dimen name="settingslib_preference_corner_radius">24dp</dimen>
+    <dimen name="settingslib_viewing_area_height">240dp</dimen>
+    <dimen name="settingslib_bottom_bar_height">56dp</dimen>
+    <dimen name="settingslib_bottom_bar_corner_radius">28dp</dimen>
+    <dimen name="settingslib_category_chip_height">36dp</dimen>
+    <dimen name="settingslib_category_chip_corner_radius">18dp</dimen>
 
     <!-- Left padding of the preference -->
     <dimen name="settingslib_listPreferredItemPaddingStart">16dp</dimen>

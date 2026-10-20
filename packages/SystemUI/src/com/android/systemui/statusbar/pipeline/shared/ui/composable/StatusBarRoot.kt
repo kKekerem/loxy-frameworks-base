@@ -412,7 +412,7 @@ private fun addStartSideComposable(
 
     val composeView =
         ComposeView(context).apply {
-            val showDate = Flags.statusBarDate() && statusBarViewModel.useDesktopStatusBar
+            val showDate = false
 
             layoutParams =
                 LinearLayout.LayoutParams(

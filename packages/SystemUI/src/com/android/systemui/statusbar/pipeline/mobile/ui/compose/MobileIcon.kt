@@ -108,7 +108,7 @@ private fun MobileIcon(state: MobileIconState, iconModel: SignalIconModel.Cellul
     }
 
     networkTypeIcon?.let { networkIcon ->
-        val height = with(LocalDensity.current) { MobileIconDimensions.IconHeightSp.toDp() }
+        val height = with(LocalDensity.current) { 8.5.sp.toDp() }
         Box(modifier = Modifier.height(height), contentAlignment = Alignment.Center) {
             Image(
                 painter = painterResource(networkIcon.resId),
@@ -147,7 +147,7 @@ private fun MobileSignalIcon(
     color: Color,
     modifier: Modifier = Modifier,
 ) {
-    val height = with(LocalDensity.current) { MobileIconDimensions.IconHeightSp.toDp() }
+    val height = with(LocalDensity.current) { 8.5.sp.toDp() }
 
     val numberOfBars = viewModel.numberOfLevels - 1
     val dimensions =

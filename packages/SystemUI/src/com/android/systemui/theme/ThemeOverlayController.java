@@ -644,8 +644,26 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
     private void reevaluateSystemTheme(boolean forceReload) {
         final WallpaperColors currentColors = mCurrentColors.get(mUserTracker.getUserId());
         final int mainColor;
-        final int loxyAccent = mSecureSettings.getIntForUser(LOXY_ACCENT_COLOR, 0,
+        int loxyAccent = 0;
+        String loxyAccentStr = mSecureSettings.getStringForUser(LOXY_ACCENT_COLOR,
                 mUserTracker.getUserId());
+        if (loxyAccentStr != null && !loxyAccentStr.isEmpty() && !"auto".equals(loxyAccentStr)) {
+            try {
+                if (loxyAccentStr.startsWith("#")) {
+                    loxyAccent = Color.parseColor(loxyAccentStr);
+                } else {
+                    loxyAccent = (int) Long.parseLong(loxyAccentStr, 16);
+                }
+            } catch (Exception e) {
+                try {
+                    loxyAccent = Integer.parseInt(loxyAccentStr);
+                } catch (Exception ignored) {}
+            }
+        }
+        if (loxyAccent == 0) {
+            loxyAccent = mSecureSettings.getIntForUser(LOXY_ACCENT_COLOR, 0,
+                    mUserTracker.getUserId());
+        }
         mLoxyExtraDark = mSecureSettings.getIntForUser(LOXY_EXTRA_DARK_ACTIVE, 0,
                 mUserTracker.getUserId()) != 0;
         if (loxyAccent != 0) {

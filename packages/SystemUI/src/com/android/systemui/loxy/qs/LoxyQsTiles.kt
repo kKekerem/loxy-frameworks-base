@@ -49,19 +49,28 @@ object LoxyQsTiles {
     const val SHAPE_SQUIRCLE = "squircle"
     const val SHAPE_CIRCLE = "circle"
     const val SHAPE_PILL = "pill"
+    const val SHAPE_ROUNDED = "rounded"
 
     private val CAPSULE = 1000.dp
 
     @Composable
     fun tileCornerRadius(@Suppress("UNUSED_PARAMETER") stock: Dp): Dp {
         val shape by rememberLoxyString(LoxyKeys.QS_TILE_SHAPE, SHAPE_SQUIRCLE)
-        return if (shape == SHAPE_PILL || shape == SHAPE_CIRCLE) CAPSULE else LoxyDesign.RADIUS_M.dp
+        return when (shape) {
+            SHAPE_PILL, SHAPE_CIRCLE -> CAPSULE
+            SHAPE_ROUNDED -> 16.dp
+            else -> LoxyDesign.RADIUS_M.dp
+        }
     }
 
     @Composable
     fun iconCornerRadius(@Suppress("UNUSED_PARAMETER") stock: Dp): Dp {
         val shape by rememberLoxyString(LoxyKeys.QS_TILE_SHAPE, SHAPE_SQUIRCLE)
-        return if (shape == SHAPE_CIRCLE) CAPSULE else LoxyDesign.RADIUS_S.dp
+        return when (shape) {
+            SHAPE_CIRCLE -> CAPSULE
+            SHAPE_ROUNDED -> 12.dp
+            else -> LoxyDesign.RADIUS_S.dp
+        }
     }
 
     /** Squircle with an animatable corner (the stock tiles animate their radius). */

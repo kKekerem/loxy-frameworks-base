@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Samsung One UI 7 Floating Pill Bottom Bar Template.
+-->
+<FrameLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_gravity="bottom|center_horizontal"
+    android:paddingStart="24dp"
+    android:paddingEnd="24dp"
+    android:paddingBottom="16dp">
+
+    <LinearLayout
+        android:id="@+id/oneui_bottom_bar"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/settingslib_bottom_bar_height"
+        android:orientation="horizontal"
+        android:gravity="center"
+        android:background="@drawable/oneui_pill_bottom_bar_bg"
+        android:elevation="6dp" />
+
+</FrameLayout>
