@@ -648,15 +648,17 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
         String loxyAccentStr = mSecureSettings.getStringForUser(LOXY_ACCENT_COLOR,
                 mUserTracker.getUserId());
         if (loxyAccentStr != null && !loxyAccentStr.isEmpty() && !"auto".equals(loxyAccentStr)) {
+            // Settings stores the colour with putInt (a DECIMAL string such as "-13125128");
+            // "#RRGGBB" and bare hex ("FF387AFF") are accepted as fallbacks.
             try {
                 if (loxyAccentStr.startsWith("#")) {
                     loxyAccent = Color.parseColor(loxyAccentStr);
                 } else {
-                    loxyAccent = (int) Long.parseLong(loxyAccentStr, 16);
+                    loxyAccent = Integer.parseInt(loxyAccentStr);
                 }
             } catch (Exception e) {
                 try {
-                    loxyAccent = Integer.parseInt(loxyAccentStr);
+                    loxyAccent = (int) Long.parseLong(loxyAccentStr, 16);
                 } catch (Exception ignored) {}
             }
         }
