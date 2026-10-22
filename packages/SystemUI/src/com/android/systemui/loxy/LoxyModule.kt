@@ -21,6 +21,9 @@ import android.util.Log
 import com.android.systemui.CoreStartable
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.loxy.edgelight.LoxyEdgeLightController
+import com.android.systemui.loxy.fx.LoxyBiometricFx
+import com.android.systemui.loxy.fx.LoxyButtonFx
+import com.android.systemui.loxy.fx.LoxyUnlockFx
 import dagger.Binds
 import dagger.Module
 import dagger.multibindings.ClassKey
@@ -29,7 +32,8 @@ import javax.inject.Inject
 
 /**
  * Starts the Loxy SystemUI services: initialises the [LoxyPrefs] cache early (so every hook sees
- * the user's choices from the first frame) and starts edge lighting.
+ * the user's choices from the first frame) and starts edge lighting, the fingerprint / face and
+ * hardware key effects and the lock screen unlock effects.
  */
 @SysUISingleton
 class LoxyCoreStartable
@@ -37,6 +41,9 @@ class LoxyCoreStartable
 constructor(
     private val context: Context,
     private val edgeLightController: LoxyEdgeLightController,
+    private val biometricFx: LoxyBiometricFx,
+    private val buttonFx: LoxyButtonFx,
+    private val unlockFx: LoxyUnlockFx,
 ) : CoreStartable {
     override fun start() {
         LoxyPrefs.init(context)
@@ -49,6 +56,21 @@ constructor(
             edgeLightController.start()
         } catch (e: RuntimeException) {
             Log.e("LoxyCoreStartable", "Edge lighting unavailable", e)
+        }
+        try {
+            biometricFx.start()
+        } catch (e: RuntimeException) {
+            Log.e("LoxyCoreStartable", "Fingerprint / face effects unavailable", e)
+        }
+        try {
+            buttonFx.start()
+        } catch (e: RuntimeException) {
+            Log.e("LoxyCoreStartable", "Button effects unavailable", e)
+        }
+        try {
+            unlockFx.start()
+        } catch (e: RuntimeException) {
+            Log.e("LoxyCoreStartable", "Unlock effects unavailable", e)
         }
     }
 }

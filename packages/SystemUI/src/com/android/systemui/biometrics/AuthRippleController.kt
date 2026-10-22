@@ -36,6 +36,7 @@ import com.android.systemui.dagger.qualifiers.Main
 import com.android.systemui.deviceentry.domain.interactor.AuthRippleInteractor
 import com.android.systemui.keyguard.shared.model.BiometricUnlockSource
 import com.android.systemui.lifecycle.repeatWhenAttached
+import com.android.systemui.loxy.fx.LoxyBioStyles
 import com.android.systemui.plugins.statusbar.StatusBarStateController
 import com.android.systemui.res.R
 import com.android.systemui.scene.shared.flag.SceneContainerFlag
@@ -136,6 +137,10 @@ constructor(
             logger.notShowingUnlockRipple(keyguardNotShowing, unlockNotAllowed)
             return
         }
+        // Loxy OS: the other unlock styles are drawn by LoxyBiometricFx.
+        val loxyFace = biometricSourceType == BiometricSourceType.FACE
+        if (!LoxyBioStyles.stockRipple(loxyFace)) return
+        mView.loxyRippleAlpha = LoxyBioStyles.stockRippleAlpha(loxyFace, 62)
 
         updateSensorLocation()
         if (biometricSourceType == BiometricSourceType.FINGERPRINT) {

@@ -32,7 +32,9 @@ import com.android.systemui.dagger.qualifiers.Main
 import com.android.systemui.deviceentry.domain.interactor.AuthRippleInteractor
 import com.android.systemui.deviceentry.domain.interactor.AuthRippleInteractor.DwellRipplePhase
 import com.android.systemui.keyguard.domain.interactor.KeyguardInteractor
+import com.android.systemui.keyguard.shared.model.BiometricUnlockSource
 import com.android.systemui.lifecycle.HydratedActivatable
+import com.android.systemui.loxy.fx.LoxyBioStyles
 import com.android.systemui.res.R
 import com.android.systemui.surfaceeffects.core.dwellrippleeffect.AnimationConfig
 import com.android.systemui.surfaceeffects.core.dwellrippleeffect.DwellEffectConfig
@@ -60,7 +62,10 @@ constructor(
                 } else {
                     Utils.getColorAttrDefaultColor(sysuiContext, R.attr.wallpaperTextColorAccent)
                 }
-            ColorUtils.setAlphaComponent(color, LOCKSCREEN_COLOR_ALPHA)
+            ColorUtils.setAlphaComponent(
+                color,
+                LoxyBioStyles.stockRippleAlpha(isFace = false, LOCKSCREEN_COLOR_ALPHA),
+            )
         }
 
     private val unlockRippleOrigin = authRippleInteractor.sensorOrigin
@@ -136,7 +141,13 @@ constructor(
 
     override suspend fun onActivated() {
         super.onActivated()
-        authRippleInteractor.showUnlockRipple.collect { showUnlockRipple = true }
+        authRippleInteractor.showUnlockRipple.collect { source ->
+            // Loxy OS: only the styles that keep the stock ripple play it; the others are drawn
+            // by LoxyBiometricFx.
+            if (LoxyBioStyles.stockRipple(source == BiometricUnlockSource.FACE_SENSOR)) {
+                showUnlockRipple = true
+            }
+        }
     }
 
     override suspend fun onDeactivated() {
