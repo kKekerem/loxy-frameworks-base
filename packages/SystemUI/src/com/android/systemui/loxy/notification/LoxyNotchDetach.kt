@@ -72,11 +72,17 @@ object LoxyNotchDetach {
 
     /**
      * Starts the appear animation. Returns true when Loxy handles it; the caller then keeps the
-     * row at [finalY] instead of translating it in from above the screen.
+     * row at [finalY] instead of translating it in from above the screen. The row moving styles
+     * (spring_drop, slide_side, pop, droplet, fade_rise, flip) are played by [LoxyNotifMotion].
      */
     @JvmStatic
     fun appear(view: ExpandableView, finalY: Float, height: Int): Boolean {
-        if (styleFor(view) != NOTCH_DETACH) return false
+        val style = styleFor(view)
+        if (LoxyNotifMotion.handles(style)) {
+            cancel(view)
+            return LoxyNotifMotion.appear(view, style, finalY, height)
+        }
+        if (style != NOTCH_DETACH) return false
         return try {
             cancel(view)
             val run = Run.create(view, finalY, height, reverse = false) ?: return false
@@ -113,6 +119,7 @@ object LoxyNotchDetach {
     @JvmStatic
     fun cancel(view: View) {
         running.remove(view)?.finish()
+        LoxyNotifMotion.cancel(view)
     }
 
     // ------------------------------------------------------------------------ springs
