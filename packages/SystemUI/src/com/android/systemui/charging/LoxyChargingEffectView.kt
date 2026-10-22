@@ -7,7 +7,9 @@ package com.android.systemui.charging
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
@@ -17,8 +19,10 @@ import android.view.View
 import com.loxy.common.LoxySpringValue
 import com.loxy.common.LoxySprings
 import com.loxy.common.LoxySquircle
+import kotlin.math.PI
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sin
 import kotlin.random.Random
 
 /**
@@ -29,7 +33,12 @@ import kotlin.random.Random
  *    centre that shows % and the charging power (W).
  *  - "capsule": a status bar pill expands with ⚡ % W and springs back.
  *  - "liquid": a liquid ring fills around % on the lock screen.
- * All motion is spring / physics driven (no fixed-duration animators).
+ *  - "wave": a liquid with a moving wavy surface rises from the bottom edge to a height
+ *    that follows the battery level.
+ *  - "rings": concentric rings spread out from the charging port.
+ *  - "bolt": a lightning bolt in the centre fills from the bottom up to the level.
+ * All motion is spring / physics driven (no fixed-duration animators); the wave and
+ * ring phases advance with the frame clock.
  */
 class LoxyChargingEffectView(context: Context) : View(context), Choreographer.FrameCallback {
 
@@ -65,6 +74,8 @@ class LoxyChargingEffectView(context: Context) : View(context), Choreographer.Fr
     private var holdFrames = 0
     private var lastFrame = 0L
     private var running = false
+    private var phase = 0f
+    private val shape = Path()
 
     fun start(
         mode: String,
@@ -88,6 +99,7 @@ class LoxyChargingEffectView(context: Context) : View(context), Choreographer.Fr
         spawned = 0
         holdFrames = 0
         lastFrame = 0L
+        phase = 0f
         fill.snapTo(0f)
         pill.snapTo(0f)
         when (mode) {
@@ -102,6 +114,7 @@ class LoxyChargingEffectView(context: Context) : View(context), Choreographer.Fr
         if (!running) return
         val dt = if (lastFrame == 0L) 1f / 60f else min(1f / 30f, (now - lastFrame) / 1e9f)
         lastFrame = now
+        phase += dt
         when (mode) {
             "energy" -> stepEnergy(dt)
             "capsule" -> stepCapsule()
@@ -190,8 +203,98 @@ class LoxyChargingEffectView(context: Context) : View(context), Choreographer.Fr
         when (mode) {
             "energy" -> drawEnergy(canvas)
             "capsule" -> drawCapsule(canvas)
+            "wave" -> drawWave(canvas)
+            "rings" -> drawRings(canvas)
+            "bolt" -> drawBolt(canvas)
             else -> drawLiquid(canvas)
         }
+    }
+
+    /** Liquid rising from the bottom edge; its height follows the level, its top moves. */
+    private fun drawWave(c: Canvas) {
+        val f = fill.value().coerceIn(0f, 1f)
+        if (f < 0.01f) return
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val surface = h - h * (0.10f + 0.45f * level / 100f) * f
+        val amp = 9 * density * f
+        shape.reset()
+        shape.moveTo(0f, h)
+        var x = 0f
+        val step = 6 * density
+        while (x <= w + step) {
+            val y = surface + sin(x / w * 2f * PI.toFloat() * 1.5f + phase * 2.4f) * amp +
+                sin(x / w * 2f * PI.toFloat() * 3.2f - phase * 1.7f) * amp * 0.35f
+            shape.lineTo(x, y)
+            x += step
+        }
+        shape.lineTo(w, h)
+        shape.close()
+        glowPaint.shader = LinearGradient(0f, surface - amp, 0f, h,
+            withAlpha(green, (210 * f).toInt()), withAlpha(green, (60 * f).toInt()),
+            Shader.TileMode.CLAMP)
+        c.drawPath(shape, glowPaint)
+        glowPaint.shader = null
+        textPaint.color = withAlpha(Color.WHITE, (255 * f).toInt())
+        textPaint.textSize = 28 * density
+        c.drawText("%$level", w / 2, min(h - 24 * density, surface + 52 * density), textPaint)
+    }
+
+    /** Concentric rings spreading out from the charging port. */
+    private fun drawRings(c: Canvas) {
+        val f = fill.value().coerceIn(0f, 1f)
+        if (f < 0.01f) return
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val px = w * portX
+        val py = h * portY
+        linePaint.strokeCap = Paint.Cap.ROUND
+        for (i in 0 until 4) {
+            val t = ((phase * 0.55f + i / 4f) % 1f)
+            val radius = t * w * 0.75f
+            linePaint.strokeWidth = (4f - 2.5f * t) * density
+            linePaint.color = withAlpha(green, (210 * (1f - t) * f).toInt())
+            c.drawCircle(px, py, radius, linePaint)
+        }
+        if (onLock) {
+            textPaint.color = withAlpha(Color.WHITE, (255 * f).toInt())
+            textPaint.textSize = 30 * density
+            c.drawText("%$level", w / 2, h * 0.5f + 11 * density, textPaint)
+        }
+    }
+
+    /** A lightning bolt in the centre that fills from the bottom up to the level. */
+    private fun drawBolt(c: Canvas) {
+        val f = fill.value().coerceIn(0f, 1f)
+        if (f < 0.01f) return
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val bw = 70 * density
+        val bh = 118 * density
+        val left = w / 2 - bw / 2
+        val top = h * 0.5f - bh / 2
+        shape.reset()
+        val pts = floatArrayOf(0.58f, 0f, 0.08f, 0.58f, 0.42f, 0.58f, 0.30f, 1f,
+            0.92f, 0.36f, 0.56f, 0.36f, 0.72f, 0f)
+        shape.moveTo(left + pts[0] * bw, top + pts[1] * bh)
+        var i = 2
+        while (i < pts.size) {
+            shape.lineTo(left + pts[i] * bw, top + pts[i + 1] * bh)
+            i += 2
+        }
+        shape.close()
+        linePaint.strokeWidth = 2.5f * density
+        linePaint.strokeJoin = Paint.Join.ROUND
+        linePaint.color = withAlpha(Color.WHITE, (220 * f).toInt())
+        c.drawPath(shape, linePaint)
+        c.save()
+        c.clipRect(left, top + bh * (1f - level / 100f * f), left + bw, top + bh)
+        dotPaint.color = withAlpha(green, (235 * f).toInt())
+        c.drawPath(shape, dotPaint)
+        c.restore()
+        textPaint.color = withAlpha(Color.WHITE, (255 * f).toInt())
+        textPaint.textSize = 22 * density
+        c.drawText("%$level", w / 2, top + bh + 34 * density, textPaint)
     }
 
     private fun drawEnergy(c: Canvas) {
