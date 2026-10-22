@@ -486,6 +486,12 @@ constructor(
             return
         }
 
+        // Loxy OS: shader reveals (iris, pulse ring, liquid curtain...) draw themselves.
+        val loxy = revealEffect as? LoxyReveal.ShaderReveal
+        if (loxy != null && loxy.draw(canvas, this)) {
+            return
+        }
+
         if (startColorAlpha > 0f) {
             canvas.drawColor(getColorWithAlpha(revealGradientEndColor, startColorAlpha))
         }
