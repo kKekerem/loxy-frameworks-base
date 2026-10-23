@@ -343,7 +343,36 @@ public class ThemeOverlayHelper {
             overlay.setResourceValue(prefix + "_light", TYPE_INT_COLOR_ARGB8,
                     p.second.getArgb(lightColorScheme.getMaterialScheme()), null);
             overlay.setResourceValue(prefix + "_dark", TYPE_INT_COLOR_ARGB8,
-                    p.second.getArgb(darkColorScheme.getMaterialScheme()), null);
+                    loxyTrueBlack(p.first,
+                            p.second.getArgb(darkColorScheme.getMaterialScheme())), null);
+        }
+    }
+
+    /**
+     * Loxy OS (user decision 23 Oct): dark mode is true black. The window, cards, buttons and
+     * every surface container are black; the variant surface (chips, switch tracks) keeps a
+     * faint lift so those controls stay visible.
+     */
+    private static int loxyTrueBlack(String name, int original) {
+        switch (name) {
+            case "background":
+            case "surface":
+            case "surface_dim":
+            case "surface_bright":
+            case "surface_container_lowest":
+            case "surface_container_low":
+            case "surface_container":
+            case "surface_container_high":
+            case "surface_container_highest":
+                return 0xFF000000;
+            case "surface_variant": {
+                int r = Math.round(0x16 * 0.92f + android.graphics.Color.red(original) * 0.08f);
+                int g = Math.round(0x16 * 0.92f + android.graphics.Color.green(original) * 0.08f);
+                int b = Math.round(0x18 * 0.92f + android.graphics.Color.blue(original) * 0.08f);
+                return android.graphics.Color.argb(255, r, g, b);
+            }
+            default:
+                return original;
         }
     }
 
