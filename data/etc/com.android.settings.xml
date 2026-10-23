@@ -72,5 +72,7 @@
         <permission name="android.permission.SET_BIOMETRIC_DIALOG_ADVANCED" />
         <permission name="android.permission.MANAGE_SAFETY_CENTER" />
         <permission name="android.permission.CONTROL_SIM_AUTO_PIN_MANAGEMENT"/>
+        <!-- Loxy: wallpaper previews (WallpaperManager.getDrawable) in Settings -->
+        <permission name="android.permission.READ_WALLPAPER_INTERNAL"/>
     </privapp-permissions>
 </permissions>
