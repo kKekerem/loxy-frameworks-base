@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copyright (C) 2026 Loxy OS
+  SPDX-License-Identifier: Apache-2.0
+-->
+<resources>
+    <!-- Loxy OS: where a REAR fingerprint sensor sits on the back of the phone, as a point on
+         the screen in front of it (0..1 of the screen width / height). The rear fingerprint
+         effect starts there. Device overlays set it, e.g. Redmi Note 8 Pro (sensor below the
+         camera, upper middle of the back): x 0.5, y 0.22. The default is the screen centre. -->
+    <item name="loxy_rear_fingerprint_location_normalized_x" type="dimen" format="float">0.5</item>
+    <item name="loxy_rear_fingerprint_location_normalized_y" type="dimen" format="float">0.5</item>
+</resources>

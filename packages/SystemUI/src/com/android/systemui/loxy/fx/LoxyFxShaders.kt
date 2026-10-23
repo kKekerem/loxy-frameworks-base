@@ -297,6 +297,27 @@ object LoxyFxShaders {
             }
             """
 
+    /**
+     * rear: a rear sensor's light shines through the phone. A soft bloom with fingerprint ridges
+     * grows from where the sensor sits on the back and fades out over the whole screen.
+     */
+    const val FP_REAR =
+        PRELUDE +
+            """
+            half4 main(float2 p) {
+              float r = length(p - uOrigin);
+              float k = clamp(uP, 0.0, 1.0);
+              float span = length(uRes);
+              float bloomR = mix(uSize * 1.5, span * 0.9, k);
+              float bloom = exp(-r * r / (bloomR * bloomR)) * (1.0 - k) * 0.55;
+              float ridges = 0.5 + 0.5 * sin(r / (3.2 * uDp) - uAux * 6.0);
+              float print = exp(-r * r / (uSize * uSize * 4.0)) * ridges * (1.0 - k) * 0.6;
+              float ring = band(r, mix(uSize, span * 0.75, k), (6.0 + 30.0 * k) * uDp) * (1.0 - k);
+              float3 e = uC1.rgb * (bloom + ring * 0.7) + mix(float3(1.0), uC1.rgb, 0.5) * print;
+              return glow(e * uFade);
+            }
+            """
+
     /** pulse: a double heartbeat of rings from the sensor. */
     const val FP_PULSE =
         PRELUDE +

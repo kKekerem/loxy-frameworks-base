@@ -139,14 +139,17 @@ class LoxyChargingEffectView(context: Context) : View(context), Choreographer.Fr
         val px = w * portX
         val py = h * portY
         val full = fill.value() > 0.97f
-        val total = if (maxHeightFraction <= 0f) 0 else 70
-        if (full && spawned < total) {
-            repeat(3) {
+        // User decision 23 Oct: the dots rise from a spot as wide as the charging port, and
+        // there are only a few of them.
+        val total = if (maxHeightFraction <= 0f) 0 else 24
+        val socket = LoxyChargeGlowView.SOCKET_DP * density
+        if (full && spawned < total && random.nextFloat() < 0.5f) {
+            repeat(1) {
                 if (spawned >= total) return@repeat
-                val x = px + (random.nextFloat() - 0.5f) * w * 0.5f
-                val d = Dot(x, py - 6 * density, (random.nextFloat() - 0.5f) * 30 * density,
-                    -(140 + random.nextFloat() * 160) * density, 1f,
-                    (1.6f + random.nextFloat() * 2.2f) * density)
+                val x = px + (random.nextFloat() - 0.5f) * socket
+                val d = Dot(x, py - 6 * density, (random.nextFloat() - 0.5f) * 14 * density,
+                    -(150 + random.nextFloat() * 120) * density, 1f,
+                    (1.4f + random.nextFloat() * 1.8f) * density)
                 if (onLock) {
                     d.tx = w / 2f
                     d.ty = h * 0.5f
@@ -322,16 +325,19 @@ class LoxyChargingEffectView(context: Context) : View(context), Choreographer.Fr
         val py = h * portY
         val f = fill.value().coerceIn(0f, 1f)
         if (f > 0.005f) {
-            val radius = w * (0.25f + 0.25f * f)
+            // A glow about as wide as the charging port (the thin glow window takes over
+            // once the effect has ended).
+            val socket = LoxyChargeGlowView.SOCKET_DP * density
+            val radius = socket * (1.6f + 1.2f * f)
             glowPaint.shader = RadialGradient(px, py, radius,
-                intArrayOf(withAlpha(green, (220 * f).toInt()), withAlpha(green, (90 * f).toInt()),
+                intArrayOf(withAlpha(green, (200 * f).toInt()), withAlpha(green, (80 * f).toInt()),
                     Color.TRANSPARENT),
                 floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
-            c.drawRect(0f, py - radius, w, h, glowPaint)
-            // Bright edge line along the bottom of the screen.
+            c.drawRect(px - radius, py - radius, px + radius, h, glowPaint)
             linePaint.strokeWidth = 3 * density
             linePaint.color = withAlpha(green, (255 * f).toInt())
-            c.drawLine(px - w * 0.3f * f, py - 1.5f * density, px + w * 0.3f * f, py - 1.5f * density, linePaint)
+            c.drawLine(px - socket / 2 * f, py - 1.5f * density, px + socket / 2 * f,
+                py - 1.5f * density, linePaint)
         }
         for (d in dots) {
             dotPaint.color = withAlpha(green, (255 * d.life.coerceIn(0f, 1f)).toInt())

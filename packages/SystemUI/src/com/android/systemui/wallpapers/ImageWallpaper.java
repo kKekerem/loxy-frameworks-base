@@ -199,11 +199,13 @@ public class ImageWallpaper extends WallpaperService {
             getDisplayContext().getSystemService(DisplayManager.class)
                     .registerDisplayListener(this, null);
             getDisplaySizeAndUpdateColorExtractor();
+            loxyRegisterObserver();
             Trace.endSection();
         }
 
         @Override
         public void onDestroy() {
+            loxyStop(true);
             Context context = getDisplayContext();
             if (context != null) {
                 DisplayManager displayManager = context.getSystemService(DisplayManager.class);
@@ -215,6 +217,158 @@ public class ImageWallpaper extends WallpaperService {
         @Override
         public boolean shouldZoomOutWallpaper() {
             return true;
+        }
+
+        // ------------------------------------------------------------------ Loxy weather
+        // Rain / snow / fog over the still wallpaper, home and lock screen (Settings > Loxy UI >
+        // Wallpaper > Weather, loxy_wall_effect). While an effect is on, a screen-sized copy of
+        // the picture is kept and redrawn with the particles on every frame the wallpaper is
+        // visible; with no effect the wallpaper stays a single still frame as in AOSP.
+        private com.loxy.common.LoxyWeatherLayer mLoxyWeather;
+        private Bitmap mLoxyFrame;
+        private boolean mLoxyVisible;
+        private boolean mLoxyLoading;
+        private long mLoxyLastFrame;
+        private android.database.ContentObserver mLoxyObserver;
+        private final android.os.Handler mLoxyMain =
+                new android.os.Handler(Looper.getMainLooper());
+        private final android.view.Choreographer.FrameCallback mLoxyTick = this::loxyDoFrame;
+
+        private String loxyEffect() {
+            Context c = getDisplayContext();
+            if (c == null) return com.loxy.common.LoxyWeatherLayer.NONE;
+            if (android.provider.Settings.Secure.getIntForUser(c.getContentResolver(),
+                    "loxy_quality_tier", 0, mUserTracker.getUserId()) >= 3) {
+                return com.loxy.common.LoxyWeatherLayer.NONE; // weak GPU: no animation
+            }
+            String e = android.provider.Settings.Secure.getStringForUser(c.getContentResolver(),
+                    com.loxy.common.LoxyWeatherLayer.KEY, mUserTracker.getUserId());
+            return e == null ? com.loxy.common.LoxyWeatherLayer.NONE : e;
+        }
+
+        private void loxyRegisterObserver() {
+            Context c = getDisplayContext();
+            if (c == null) return;
+            mLoxyObserver = new android.database.ContentObserver(mLoxyMain) {
+                @Override
+                public void onChange(boolean selfChange) {
+                    if (com.loxy.common.LoxyWeatherLayer.isActive(loxyEffect())) {
+                        loxyUpdateLoop();
+                    } else {
+                        loxyStop(false);
+                    }
+                }
+            };
+            c.getContentResolver().registerContentObserver(
+                    android.provider.Settings.Secure.getUriFor(
+                            com.loxy.common.LoxyWeatherLayer.KEY), false, mLoxyObserver);
+        }
+
+        /** Called with mSurfaceLock held, right after the picture was drawn. */
+        private void loxyCaptureFrame(Bitmap bitmap, Rect dest) {
+            mLoxyLoading = false;
+            if (!com.loxy.common.LoxyWeatherLayer.isActive(loxyEffect())) return;
+            if (bitmap == null || bitmap.isRecycled() || dest.isEmpty()) return;
+            try {
+                Context c = getDisplayContext();
+                int dw = c.getResources().getDisplayMetrics().widthPixels;
+                float k = Math.min(1f, dw * 1.25f / dest.width());
+                int w = Math.max(1, Math.round(dest.width() * k));
+                int h = Math.max(1, Math.round(dest.height() * k));
+                Bitmap copy = Bitmap.createScaledBitmap(bitmap, w, h, true);
+                if (copy == bitmap) copy = bitmap.copy(Bitmap.Config.ARGB_8888, false);
+                if (mLoxyFrame != null) mLoxyFrame.recycle();
+                mLoxyFrame = copy;
+                float density = c.getResources().getDisplayMetrics().density
+                        * dest.width() / (float) Math.max(1, dw);
+                mLoxyWeather = new com.loxy.common.LoxyWeatherLayer(density);
+                mLoxyWeather.setSize(dest.width(), dest.height());
+                mLoxyWeather.setPicture(copy, dest);
+            } catch (RuntimeException | OutOfMemoryError e) {
+                Log.w(TAG, "Loxy weather: no frame copy", e);
+                mLoxyFrame = null;
+            }
+            mLoxyMain.post(this::loxyUpdateLoop);
+        }
+
+        private void loxyUpdateLoop() {
+            String effect = loxyEffect();
+            if (!mLoxyVisible || !com.loxy.common.LoxyWeatherLayer.isActive(effect)) {
+                android.view.Choreographer.getInstance().removeFrameCallback(mLoxyTick);
+                return;
+            }
+            if (mLoxyFrame == null || mLoxyWeather == null) {
+                if (mLoxyLoading) return;
+                mLoxyLoading = true;
+                // The picture was unloaded after the first draw: load and draw it again, the
+                // copy is taken in drawFrameOnCanvas.
+                mLongExecutor.execute(() -> {
+                    synchronized (mLock) {
+                        mDrawn = false;
+                        drawFrameInternal();
+                    }
+                });
+                return;
+            }
+            mLoxyWeather.setEffect(effect);
+            mLoxyLastFrame = 0;
+            android.view.Choreographer.getInstance().removeFrameCallback(mLoxyTick);
+            android.view.Choreographer.getInstance().postFrameCallback(mLoxyTick);
+        }
+
+        private void loxyDoFrame(long now) {
+            if (!mLoxyVisible || mLoxyFrame == null || mLoxyWeather == null) return;
+            float dt = mLoxyLastFrame == 0 ? 1f / 60f
+                    : Math.min(1f / 30f, (now - mLoxyLastFrame) / 1e9f);
+            mLoxyLastFrame = now;
+            synchronized (mSurfaceLock) {
+                if (mSurfaceHolder == null) return;
+                Surface surface = mSurfaceHolder.getSurface();
+                Canvas canvas = null;
+                try {
+                    canvas = surface.lockHardwareCanvas();
+                    Rect dest = mSurfaceHolder.getSurfaceFrame();
+                    canvas.drawBitmap(mLoxyFrame, null, dest, null);
+                    mLoxyWeather.setSize(dest.width(), dest.height());
+                    mLoxyWeather.draw(canvas, dt);
+                } catch (RuntimeException e) {
+                    Log.w(TAG, "Loxy weather frame failed", e);
+                    return;
+                } finally {
+                    if (canvas != null) surface.unlockCanvasAndPost(canvas);
+                }
+            }
+            android.view.Choreographer.getInstance().postFrameCallback(mLoxyTick);
+        }
+
+        /** Stops the weather; {@code destroying} = the engine goes away, else redraw still. */
+        private void loxyStop(boolean destroying) {
+            android.view.Choreographer.getInstance().removeFrameCallback(mLoxyTick);
+            if (destroying && mLoxyObserver != null) {
+                Context c = getDisplayContext();
+                if (c != null) c.getContentResolver().unregisterContentObserver(mLoxyObserver);
+                mLoxyObserver = null;
+            }
+            boolean hadFrame = mLoxyFrame != null;
+            if (mLoxyFrame != null) {
+                mLoxyFrame.recycle();
+                mLoxyFrame = null;
+            }
+            mLoxyWeather = null;
+            if (hadFrame && !destroying) {
+                mLongExecutor.execute(() -> {
+                    synchronized (mLock) {
+                        mDrawn = false;
+                        drawFrameInternal();
+                    }
+                });
+            }
+        }
+
+        @Override
+        public void onVisibilityChanged(boolean visible) {
+            mLoxyVisible = visible;
+            loxyUpdateLoop();
         }
 
         @Override
@@ -303,6 +457,7 @@ public class ImageWallpaper extends WallpaperService {
                 } finally {
                     surface.unlockCanvasAndPost(canvas);
                 }
+                loxyCaptureFrame(bitmap, dest);
             }
             Trace.endSection();
         }

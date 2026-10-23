@@ -769,39 +769,30 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
      * accent colour still reads through. Only surface/background roles change.
      */
     private static int loxyExtraDark(String name, int original) {
-        final int target;
+        // Loxy (user decision 23 Oct): dark mode is true black. The window, cards, buttons and
+        // every surface container are black; only the variant surface (chips, switch tracks)
+        // keeps a faint lift so those controls stay visible.
         switch (name) {
             case "background":
             case "surface":
             case "surface_dim":
-            case "surface_container_lowest":
-                target = 0xFF000000;
-                break;
-            case "surface_container_low":
-                target = 0xFF0E0E10;
-                break;
-            case "surface_container":
-                target = 0xFF151517;
-                break;
-            case "surface_container_high":
-                target = 0xFF1C1C1E;
-                break;
-            case "surface_container_highest":
             case "surface_bright":
-                target = 0xFF2C2C2E;
-                break;
-            case "surface_variant":
-                target = 0xFF232326;
-                break;
+            case "surface_container_lowest":
+            case "surface_container_low":
+            case "surface_container":
+            case "surface_container_high":
+            case "surface_container_highest":
+                return 0xFF000000;
+            case "surface_variant": {
+                final float tint = 0.08f;
+                int r = Math.round(0x16 * (1 - tint) + Color.red(original) * tint);
+                int g = Math.round(0x16 * (1 - tint) + Color.green(original) * tint);
+                int b = Math.round(0x18 * (1 - tint) + Color.blue(original) * tint);
+                return Color.argb(255, r, g, b);
+            }
             default:
                 return original;
         }
-        if (target == 0xFF000000) return target;
-        final float tint = 0.08f;
-        int r = Math.round(Color.red(target) * (1 - tint) + Color.red(original) * tint);
-        int g = Math.round(Color.green(target) * (1 - tint) + Color.green(original) * tint);
-        int b = Math.round(Color.blue(target) * (1 - tint) + Color.blue(original) * tint);
-        return Color.argb(255, r, g, b);
     }
 
     /**
@@ -963,7 +954,10 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
                 Arrays.asList(ThemeStyle.EXPRESSIVE,
                         ThemeStyle.SPRITZ, ThemeStyle.TONAL_SPOT, ThemeStyle.FRUIT_SALAD,
                         ThemeStyle.RAINBOW, ThemeStyle.VIBRANT,
-                        ThemeStyle.MONOCHROMATIC));
+                        ThemeStyle.MONOCHROMATIC,
+                        // Loxy: CONTENT keeps the chosen accent as the primary colour and
+                        // derives the secondary from the same hue (default: blue accent).
+                        ThemeStyle.CONTENT));
 
         @ThemeStyle.Type int style = mThemeStyle;
         final String overlayPackageJson = mSecureSettings.getStringForUser(

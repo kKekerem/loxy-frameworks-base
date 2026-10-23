@@ -117,10 +117,12 @@ constructor(
                     if (!pluggedIn && nowPluggedIn) {
                         startRippleWithDebounce()
                     }
+                    if (pluggedIn != nowPluggedIn) updateLoxyGlow(nowPluggedIn)
                     pluggedIn = nowPluggedIn
                 }
             }
         batteryController.addCallback(batteryStateChangeCallback)
+        if (pluggedIn) updateLoxyGlow(true)
 
         val configurationChangedListener =
             object : ConfigurationController.ConfigurationListener {
@@ -166,6 +168,45 @@ constructor(
 
     // Loxy OS charging animations (Settings > Loxy UI > Motion > Charging).
     private var loxyView: LoxyChargingEffectView? = null
+
+    // Loxy: a thin green glow above the charging port for as long as a charger is plugged in
+    // (user decision 23 Oct). Not shown when the charging animation is off.
+    private var loxyGlow: LoxyChargeGlowView? = null
+
+    private fun updateLoxyGlow(plugged: Boolean) {
+        val mode =
+            android.provider.Settings.Secure.getString(context.contentResolver, "loxy_charge_anim")
+                ?: "energy"
+        val wireless = batteryController.isPluggedInWireless || batteryController.isChargingSourceDock
+        if (plugged && mode != "off" && !wireless) {
+            val view =
+                loxyGlow
+                    ?: LoxyChargeGlowView(context, normalizedPortPosX).also {
+                        loxyGlow = it
+                        val params =
+                            WindowManager.LayoutParams().apply {
+                                copyFrom(windowLayoutParams)
+                                height =
+                                    (LoxyChargeGlowView.HEIGHT_DP *
+                                            context.resources.displayMetrics.density)
+                                        .toInt()
+                                gravity = android.view.Gravity.BOTTOM
+                                title = "Loxy Charging Glow"
+                                packageName = context.opPackageName
+                            }
+                        windowManager.addView(it, params)
+                    }
+            view.show()
+        } else {
+            val view = loxyGlow ?: return
+            view.hide(
+                Runnable {
+                    if (view.parent != null) windowManager.removeView(view)
+                    if (loxyGlow === view) loxyGlow = null
+                }
+            )
+        }
+    }
 
     private fun startLoxyEffect(mode: String) {
         if (loxyView?.parent != null) return

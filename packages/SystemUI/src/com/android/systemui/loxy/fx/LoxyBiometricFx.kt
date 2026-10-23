@@ -14,6 +14,7 @@ import com.android.systemui.biometrics.data.repository.FacePropertyRepository
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.loxy.LoxyPrefs
 import com.android.systemui.loxy.LoxyTheme
+import com.android.systemui.res.R
 import com.android.systemui.statusbar.policy.KeyguardStateController
 import com.loxy.common.LoxyKeys
 import javax.inject.Inject
@@ -37,6 +38,8 @@ object LoxyBioStyles {
     const val FP_GLASS = "glass"
     const val FP_BLOOM = "bloom"
     const val FP_PULSE = "pulse"
+    /** Rear sensors (Redmi Note 8 Pro): light through the back; the default there. */
+    const val FP_REAR = "rear"
 
     // -------- face ids (values of loxy_face_anim)
     const val FACE_RING_SWEEP = "ring_sweep" // default
@@ -142,14 +145,23 @@ constructor(
             val r = authController.udfpsRadius
             size = if (udfps && r > 0f) r else 30f * dp
         } else {
-            // Rear sensor: there is nothing on the glass, the light starts in the middle.
-            ox = w / 2f
-            oy = h / 2f
+            // Rear sensor: nothing on the glass. The light starts at the point in front of the
+            // sensor on the back (device overlay, loxy_rear_fingerprint_location_normalized_*).
+            val res = context.resources
+            ox = w * res.getFloat(R.dimen.loxy_rear_fingerprint_location_normalized_x)
+            oy = h * res.getFloat(R.dimen.loxy_rear_fingerprint_location_normalized_y)
             size = 36f * dp
         }
+        val rear = !(loc != null && (udfps || authController.isSfpsSupported))
+        // The default (pressure ring at the sensor) is made for a sensor under the glass; a rear
+        // sensor gets its own effect unless another variant was picked.
+        val shown =
+            if (rear && variant == LoxyBioStyles.FP_PRESSURE_RIPPLE) LoxyBioStyles.FP_REAR
+            else variant
         val accent = LoxyTheme.accent(context)
         val spec =
-            when (variant) {
+            when (shown) {
+                LoxyBioStyles.FP_REAR -> Spec(LoxyFxShaders.FP_REAR, 0f, accent, k = 90f, z = 1f)
                 LoxyBioStyles.FP_PRISM -> Spec(LoxyFxShaders.FP_PRISM, 0f, accent, k = 150f, z = 0.95f)
                 LoxyBioStyles.FP_CYBER -> Spec(LoxyFxShaders.FP_CYBER, 9f, CYAN, k = 220f, z = 0.8f)
                 LoxyBioStyles.FP_QUANTUM -> Spec(LoxyFxShaders.FP_QUANTUM, 0f, VIOLET, k = 140f, z = 0.9f)
@@ -162,7 +174,8 @@ constructor(
                 else -> Spec(LoxyFxShaders.FP_PRESSURE, 3f, accent, k = 380f, z = 0.62f) // pressure
             }
         val script: (FxRun) -> Boolean =
-            when (variant) {
+            when (shown) {
+                LoxyBioStyles.FP_REAR -> withDrift(FxRun.BURST)
                 LoxyBioStyles.FP_RING -> FxRun.chained(0.97f)
                 LoxyBioStyles.FP_DOTSCAN -> FxRun.chained(0.96f)
                 LoxyBioStyles.FP_GLASS -> FxRun.chained(0.9f)
@@ -170,9 +183,10 @@ constructor(
                 else -> withDrift(FxRun.BURST)
             }
         val run =
-            build(LoxyFxOverlay.KEY_FINGERPRINT, variant, spec, ox, oy, size, w, h, accent, script)
+            build(LoxyFxOverlay.KEY_FINGERPRINT, shown, spec, ox, oy, size, w, h, accent, script)
                 ?: return
-        when (variant) {
+        when (shown) {
+            LoxyBioStyles.FP_REAR -> run.aux.apply { stiffness = 25f; damping = 1f }
             LoxyBioStyles.FP_PULSE -> run.aux.apply { stiffness = 120f; damping = 1f }
             LoxyBioStyles.FP_RING -> run.aux.apply { stiffness = 160f; damping = 0.95f }
             LoxyBioStyles.FP_GLASS -> run.aux.apply { stiffness = 220f; damping = 1f }
