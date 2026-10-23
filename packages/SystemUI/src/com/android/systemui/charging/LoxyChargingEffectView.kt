@@ -71,7 +71,10 @@ class LoxyChargingEffectView(context: Context) : View(context), Choreographer.Fr
     private val dots = ArrayList<Dot>()
     private val random = Random(7)
     private var spawned = 0
-    private var holdFrames = 0
+    // Seconds of wall time spent in the "full" state (frame counts would depend on the
+    // frame rate: 110 frames are 1.8 s at 60 fps but half a minute on a slow device).
+    private var hold = 0f
+    private var startFrame = 0L
     private var lastFrame = 0L
     private var running = false
     private var phase = 0f
@@ -97,7 +100,8 @@ class LoxyChargingEffectView(context: Context) : View(context), Choreographer.Fr
         finished = onFinished
         dots.clear()
         spawned = 0
-        holdFrames = 0
+        hold = 0f
+        startFrame = 0L
         lastFrame = 0L
         phase = 0f
         fill.snapTo(0f)
@@ -112,19 +116,24 @@ class LoxyChargingEffectView(context: Context) : View(context), Choreographer.Fr
 
     override fun doFrame(now: Long) {
         if (!running) return
-        val dt = if (lastFrame == 0L) 1f / 60f else min(1f / 30f, (now - lastFrame) / 1e9f)
+        if (startFrame == 0L) startFrame = now
+        val wall = if (lastFrame == 0L) 1f / 60f else (now - lastFrame) / 1e9f
+        // Motion uses a capped step so a long frame does not make the dots jump.
+        val dt = min(1f / 30f, wall)
         lastFrame = now
         phase += dt
         when (mode) {
-            "energy" -> stepEnergy(dt)
-            "capsule" -> stepCapsule()
-            else -> stepLiquid()
+            "energy" -> stepEnergy(dt, wall)
+            "capsule" -> stepCapsule(wall)
+            else -> stepLiquid(wall)
         }
+        // Safety net: the overlay never stays on screen longer than this, whatever happens.
+        if (running && now - startFrame > MAX_RUN_NANOS) finish()
         invalidate()
         if (running) Choreographer.getInstance().postFrameCallback(this)
     }
 
-    private fun stepEnergy(dt: Float) {
+    private fun stepEnergy(dt: Float, wall: Float) {
         val w = width.toFloat()
         val h = height.toFloat()
         val px = w * portX
@@ -160,30 +169,39 @@ class LoxyChargingEffectView(context: Context) : View(context), Choreographer.Fr
                 d.y += d.vy * dt
                 val dist = kotlin.math.hypot(d.tx - d.x, d.ty - d.y)
                 if (dist < 18 * density) d.life -= dt * 3f
+                d.life -= dt * 0.25f // never longer than about 4 s
             } else {
                 d.vy *= (1f - 0.6f * dt) // slight drag
                 d.x += d.vx * dt
                 d.y += d.vy * dt
                 val progress = ((py - d.y) / max(1f, py - ceiling)).coerceIn(0f, 1.2f)
-                d.life = 1f - progress
+                // The drag stops slow dots below the ceiling: they also fade with age.
+                d.life = min(1f - progress, d.life - dt * 0.4f)
             }
             if (d.life <= 0f) it.remove()
         }
         if (full && spawned >= total && dots.isEmpty()) {
-            if (holdFrames++ > (if (onLock) 70 else 10)) {
+            hold += wall
+            if (hold > (if (onLock) 1.2f else 0.2f)) {
                 if (fill.value() > 0.01f) fill.animateTo(0f) else finish()
             }
         }
     }
 
-    private fun stepCapsule() {
-        if (pill.value() > 0.98f && holdFrames++ > 120) pill.animateTo(0f)
-        if (holdFrames > 120 && pill.value() < 0.01f) finish()
+    private fun stepCapsule(wall: Float) {
+        if (pill.value() > 0.98f && hold <= 2f) {
+            hold += wall
+            if (hold > 2f) pill.animateTo(0f)
+        }
+        if (hold > 2f && pill.value() < 0.01f) finish()
     }
 
-    private fun stepLiquid() {
-        if (fill.value() > 0.98f && holdFrames++ > 110) fill.animateTo(0f)
-        if (holdFrames > 110 && fill.value() < 0.01f) finish()
+    private fun stepLiquid(wall: Float) {
+        if (fill.value() > 0.98f && hold <= 1.8f) {
+            hold += wall
+            if (hold > 1.8f) fill.animateTo(0f)
+        }
+        if (hold > 1.8f && fill.value() < 0.01f) finish()
     }
 
     private fun finish() {
@@ -384,4 +402,8 @@ class LoxyChargingEffectView(context: Context) : View(context), Choreographer.Fr
     }
 
     private fun withAlpha(color: Int, a: Int) = (color and 0x00FFFFFF) or (a.coerceIn(0, 255) shl 24)
+
+    private companion object {
+        const val MAX_RUN_NANOS = 20_000_000_000L
+    }
 }
