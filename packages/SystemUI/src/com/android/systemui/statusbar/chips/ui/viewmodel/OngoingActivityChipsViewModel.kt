@@ -251,6 +251,16 @@ constructor(
     val chips: StateFlow<MultipleOngoingActivityChipsModel> =
         unrefinedChips
             .map { unrefinedChips ->
+                // Loxy: the dynamic island shows calls, recordings and live activities; the stock
+                // status bar chips would show the same thing a second time next to it.
+                if (
+                    com.android.systemui.loxy.LoxyPrefs.getString(
+                        com.loxy.common.LoxyKeys.ISLAND_MODE,
+                        "auto",
+                    ) != "off"
+                ) {
+                    return@map MultipleOngoingActivityChipsModel()
+                }
                 chipsRefiners.fold(unrefinedChips) { currentOutput, refiner ->
                     refiner.transform(currentOutput)
                 }
