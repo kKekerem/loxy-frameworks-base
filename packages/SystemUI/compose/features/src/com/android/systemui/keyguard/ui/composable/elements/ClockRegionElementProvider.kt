@@ -36,6 +36,8 @@ import com.android.compose.animation.scene.ElementContentScope
 import com.android.systemui.customization.clocks.R as clocksR
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.keyguard.ui.viewmodel.KeyguardClockViewModel
+import com.android.systemui.loxy.lockscreen.LoxyLockWidgetsArea
+import com.android.systemui.plugins.ActivityStarter
 import com.android.systemui.plugins.keyguard.VRectF
 import com.android.systemui.plugins.keyguard.ui.composable.elements.BaseLockscreenElement.ElementSource
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenElement
@@ -56,6 +58,8 @@ class ClockRegionElementProvider
 constructor(
     @ShadeDisplayAware private val context: Context,
     private val keyguardClockViewModel: KeyguardClockViewModel,
+    // Loxy: lock screen widgets under the clock (LoxyLockWidgets).
+    private val activityStarter: ActivityStarter,
 ) : LockscreenElementProvider {
     override val elements: List<LockscreenElement> by lazy {
         listOf(SmallClockRegionElement(), LargeClockRegionElement())
@@ -112,6 +116,9 @@ constructor(
                 }
 
                 LockscreenElement(Smartspace.Cards)
+
+                // Loxy: the user's lock screen widgets, above the notifications.
+                LoxyLockWidgetsArea(activityStarter)
             }
         }
     }
@@ -176,6 +183,9 @@ constructor(
                     if (shouldDateWeatherBeBelowLargeClock) {
                         LockscreenElement(Smartspace.DWA.LargeClock.Below)
                     }
+
+                    // Loxy: the user's lock screen widgets under the large clock.
+                    LoxyLockWidgetsArea(activityStarter)
                 }
             }
         }
