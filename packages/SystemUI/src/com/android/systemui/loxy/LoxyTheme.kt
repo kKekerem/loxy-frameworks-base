@@ -24,8 +24,10 @@ import com.loxy.common.LoxyDesign
 import com.loxy.common.LoxyKeys
 
 /**
- * Loxy Tasarım Dili tokens for SystemUI. Same values as [LoxyDesign], but every Settings read
- * goes through the [LoxyPrefs] cache so the helpers are cheap enough for draw/compose paths.
+ * Loxy Tasarım Dili tokens for SystemUI. The colours are [LoxyDesign]'s, which come from the
+ * system palette (surface_container / surface_bright / on_surface roles); "Ekstra koyu" is black,
+ * white and the accent only. The theme itself is read through the [LoxyPrefs] cache so the
+ * helpers are cheap enough for draw / compose paths.
  */
 object LoxyTheme {
 
@@ -78,19 +80,24 @@ object LoxyTheme {
             Color.WHITE
         }
 
-    @JvmStatic
-    fun card(context: Context): Int {
-        val t = theme(context)
-        return LoxyDesign.tint(LoxyDesign.CARD[t], accent(context), LoxyDesign.SURFACE_TINT[t])
-    }
+    @JvmStatic fun isExtraDark(context: Context): Boolean =
+        theme(context) == LoxyDesign.THEME_EXTRA_DARK
 
+    @JvmStatic fun bg(context: Context): Int = LoxyDesign.bg(context, theme(context))
+
+    @JvmStatic fun card(context: Context): Int = LoxyDesign.card(context, theme(context))
+
+    /** Pressed card: extra dark takes a touch of the accent (no grey), else on_surface at 10 %. */
     @JvmStatic
     fun cardPressed(context: Context): Int {
         val t = theme(context)
+        if (t == LoxyDesign.THEME_EXTRA_DARK) {
+            return LoxyDesign.tint(Color.BLACK, accent(context), 0.18f)
+        }
         return LoxyDesign.tint(
-            LoxyDesign.CARD_PRESSED[t],
-            accent(context),
-            LoxyDesign.SURFACE_TINT[t],
+            LoxyDesign.card(context, t),
+            LoxyDesign.textPrimary(context, t),
+            0.10f,
         )
     }
 
@@ -98,13 +105,11 @@ object LoxyTheme {
 
     @JvmStatic fun separator(context: Context): Int = LoxyDesign.SEPARATOR[theme(context)]
 
-    @JvmStatic fun textPrimary(context: Context): Int = LoxyDesign.TEXT_PRIMARY[theme(context)]
+    @JvmStatic
+    fun textPrimary(context: Context): Int = LoxyDesign.textPrimary(context, theme(context))
 
     @JvmStatic
-    fun textSecondary(context: Context): Int {
-        val t = theme(context)
-        return LoxyDesign.withAlpha(LoxyDesign.TEXT_PRIMARY[t], LoxyDesign.TEXT_SECONDARY_ALPHA[t])
-    }
+    fun textSecondary(context: Context): Int = LoxyDesign.textSecondary(context, theme(context))
 
     @JvmStatic fun dp(context: Context, dp: Float): Float = LoxyDesign.dp(context, dp)
 

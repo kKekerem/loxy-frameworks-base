@@ -202,7 +202,7 @@ fun LoxySliderThumb(
         Box(
             Modifier.size(knob)
                 .shadow(if (enabled) 3.dp else 0.dp, CircleShape)
-                .background(if (enabled) Color.White else Color(0xFFD6D6DA), CircleShape)
+                .background(if (enabled) Color.White else Color.White.copy(alpha = 0.38f), CircleShape)
         )
     }
 }
@@ -216,7 +216,7 @@ fun loxySliderColors(colors: LoxyColors = rememberLoxyColors()): SliderColors =
         activeTickColor = Color.Transparent,
         inactiveTrackColor = colors.switchOff,
         inactiveTickColor = Color.Transparent,
-        disabledThumbColor = Color(0xFFD6D6DA),
+        disabledThumbColor = Color.White.copy(alpha = 0.38f),
         disabledActiveTrackColor = colors.accent.copy(alpha = 0.38f),
         disabledActiveTickColor = Color.Transparent,
         disabledInactiveTrackColor = colors.switchOff.copy(alpha = 0.38f),
