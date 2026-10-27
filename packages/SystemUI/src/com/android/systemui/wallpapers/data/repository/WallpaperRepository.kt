@@ -131,7 +131,7 @@ constructor(
                     .observerFlow(UserHandle.USER_ALL, Settings.Secure.DOZE_ALWAYS_ON)
                     .onStart { emit(Unit) },
                 configurationInteractor.onAnyConfigurationChange,
-                // Loxy: AOD_STYLE "dim_wallpaper" shows the wallpaper dimmed behind the AOD.
+                // Loxy: the AOD style decides about the wallpaper (see below).
                 secureSettings
                     .observerFlow(UserHandle.USER_ALL, LoxyKeys.AOD_STYLE)
                     .onStart { emit(Unit) },
@@ -142,13 +142,20 @@ constructor(
                 val aodEnabled = secureSettings.getInt(Settings.Secure.DOZE_ALWAYS_ON, 0) == 1
                 val wallpaperEnabled =
                     secureSettings.getInt(Settings.Secure.DOZE_ALWAYS_ON_WALLPAPER_ENABLED, 0) == 1
-                val loxyDimWallpaper =
+                // Loxy: the AOD style (Settings > Loxy UI > Her zaman açık ekran) decides
+                // whether the wallpaper stays visible: only "dim_wallpaper" shows it, every
+                // other Loxy style is drawn on black. Without a Loxy style: AOSP behaviour.
+                val loxyStyle =
                     try {
-                        secureSettings.getString(LoxyKeys.AOD_STYLE) == "dim_wallpaper"
+                        secureSettings.getString(LoxyKeys.AOD_STYLE)
                     } catch (e: RuntimeException) {
-                        false
+                        null
                     }
-                aodEnabled && (loxyDimWallpaper || (wallpaperEnabled && configEnabled()))
+                if (!loxyStyle.isNullOrEmpty()) {
+                    aodEnabled && loxyStyle == "dim_wallpaper"
+                } else {
+                    aodEnabled && wallpaperEnabled && configEnabled()
+                }
             }
             .flowOn(bgDispatcher)
 
