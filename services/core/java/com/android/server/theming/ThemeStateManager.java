@@ -364,6 +364,16 @@ public class ThemeStateManager {
     }
 
     @NonNull
+    /**
+     * Loxy OS: regenerates the user's overlay although the colour scheme inputs are unchanged
+     * (the "Ekstra koyu" dark colours are applied while the overlay is created).
+     */
+    void forceOverlayUpdate(int userId) {
+        if (!hasState(userId)) return;
+        getState(userId).forceUpdate();
+        reevaluateSystemTheme();
+    }
+
     ThemeStatePair getState(int userId) {
         synchronized (mLock) {
             ThemeStatePair state = mThemeStates.get(userId);

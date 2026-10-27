@@ -565,6 +565,11 @@ public class ThemeManagerImpl implements ThemeManagerInternal, ThemeEventDispatc
         mStateManager.onContrastChange(userId, contrast);
     }
 
+    @Override
+    public void onLoxyExtraDarkChanged(int userId) {
+        mStateManager.forceOverlayUpdate(userId);
+    }
+
     /**
      * Called when a profile is added.
      */

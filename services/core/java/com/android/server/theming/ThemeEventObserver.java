@@ -131,6 +131,11 @@ public class ThemeEventObserver {
                 Settings.Secure.getUriFor(Settings.Secure.THEME_CUSTOMIZATION_OVERLAY_PACKAGES),
                 false, mThemeSettingsObserver, UserHandle.USER_ALL);
 
+        // Loxy OS: "Ekstra koyu" changes the dark colours of the overlay.
+        resolver.registerContentObserver(
+                Settings.Secure.getUriFor(ThemeOverlayHelper.LOXY_EXTRA_DARK_ACTIVE),
+                false, mLoxyExtraDarkObserver, UserHandle.USER_ALL);
+
         // Overlay Changes
         final IntentFilter filter = new IntentFilter();
         filter.addAction(Intent.ACTION_OVERLAY_CHANGED);
@@ -209,6 +214,19 @@ public class ThemeEventObserver {
         public void onChange(boolean selfChange, @NonNull Collection<Uri> uris, int flags,
                 int userId) {
             handleThemeCustomizationChanged(userId);
+        }
+    };
+
+    final ContentObserver mLoxyExtraDarkObserver = new ContentObserver(
+            BackgroundThread.getHandler()) {
+        @Override
+        public void onChange(boolean selfChange, @NonNull Collection<Uri> uris, int flags,
+                int userId) {
+            if (mEnvironment.shouldIgnoreEventForUser(userId, "onLoxyExtraDarkChanged")) {
+                return;
+            }
+            Slog.d(TAG, "User: " + userId + " switched Loxy extra dark");
+            mDispatcher.onLoxyExtraDarkChanged(userId);
         }
     };
 

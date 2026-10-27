@@ -83,4 +83,12 @@ public interface ThemeEventDispatcher {
      * @param userId The ID of the user whose settings changed.
      */
     void onThemeSettingsChanged(int userId);
+
+    /**
+     * Loxy OS: "Ekstra koyu" was switched on or off (loxy_extra_dark_active); the dynamic
+     * colour overlay must be generated again.
+     *
+     * @param userId The ID of the user whose setting changed.
+     */
+    default void onLoxyExtraDarkChanged(int userId) {}
 }

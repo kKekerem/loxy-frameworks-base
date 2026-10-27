@@ -25,6 +25,7 @@ import android.content.om.OverlayInfo;
 import android.content.om.OverlayManagerTransaction;
 import android.content.res.Resources;
 import android.os.UserHandle;
+import android.provider.Settings;
 import android.util.Pair;
 import android.util.Slog;
 
@@ -311,66 +312,100 @@ public class ThemeOverlayHelper {
             ColorScheme darkColorScheme, int userId) {
         FabricatedOverlay overlay = new FabricatedOverlay.Builder(ANDROID_PACKAGE,
                 OVERLAY_NAME_DYNAMIC + "_" + userId, ANDROID_PACKAGE).build();
+        final boolean extraDark = isLoxyExtraDark(userId);
 
         // Neutral palette
         assignColorsToOverlay(overlay, DynamicColors.getAllNeutralPalette(),
-                lightColorScheme, darkColorScheme);
+                lightColorScheme, darkColorScheme, extraDark);
 
         // Accent palette
         assignColorsToOverlay(overlay, DynamicColors.getAllAccentPalette(),
-                lightColorScheme, darkColorScheme);
+                lightColorScheme, darkColorScheme, extraDark);
 
         //Themed Colors
         assignColorsToOverlay(overlay, DynamicColors.getAllDynamicColorsMapped(),
-                lightColorScheme, darkColorScheme);
+                lightColorScheme, darkColorScheme, extraDark);
 
         //Fixed Colors
         assignColorsToOverlay(overlay, DynamicColors.getFixedColorsMapped(),
-                lightColorScheme, darkColorScheme);
+                lightColorScheme, darkColorScheme, extraDark);
 
         //Custom Colors
         assignColorsToOverlay(overlay, DynamicColors.getCustomColorsMapped(),
-                lightColorScheme, darkColorScheme);
+                lightColorScheme, darkColorScheme, extraDark);
 
         return overlay;
     }
 
+    /** Settings.Secure flag written by LoxyServices' ThemeController for "Ekstra koyu". */
+    static final String LOXY_EXTRA_DARK_ACTIVE = "loxy_extra_dark_active";
+
+    private static boolean isLoxyExtraDark(int userId) {
+        try {
+            Context system = android.app.ActivityThread.currentActivityThread().getSystemContext();
+            return Settings.Secure.getIntForUser(system.getContentResolver(),
+                    LOXY_EXTRA_DARK_ACTIVE, 0, userId) == 1;
+        } catch (RuntimeException e) {
+            Slog.w(TAG, "Unable to read " + LOXY_EXTRA_DARK_ACTIVE, e);
+            return false;
+        }
+    }
+
     private void assignColorsToOverlay(FabricatedOverlay overlay,
             List<Pair<String, DynamicColor>> colors, ColorScheme lightColorScheme,
-            ColorScheme darkColorScheme) {
+            ColorScheme darkColorScheme, boolean extraDark) {
         for (Pair<String, DynamicColor> p : colors) {
             String prefix = "android:color/system_" + p.first;
             overlay.setResourceValue(prefix + "_light", TYPE_INT_COLOR_ARGB8,
                     p.second.getArgb(lightColorScheme.getMaterialScheme()), null);
+            int dark = p.second.getArgb(darkColorScheme.getMaterialScheme());
             overlay.setResourceValue(prefix + "_dark", TYPE_INT_COLOR_ARGB8,
-                    loxyTrueBlack(p.first,
-                            p.second.getArgb(darkColorScheme.getMaterialScheme())), null);
+                    extraDark ? loxyExtraDark(p.first, dark) : dark, null);
         }
     }
 
     /**
-     * Loxy OS (user decision 23 Oct): dark mode is true black. The window, cards, buttons and
-     * every surface container are black; the variant surface (chips, switch tracks) keeps a
-     * faint lift so those controls stay visible.
+     * Loxy OS "Ekstra koyu" (user decision 27 Oct): black, white and the accent only. Every
+     * surface role and the dark neutral tones are black, text on them is white (secondary text
+     * is white with less alpha), the accent roles stay as they are. The roles checked by
+     * {@link #isColorSchemeApplied} (accent/neutral 500, outline_variant, primary_container)
+     * are left alone so the applied-scheme check keeps working.
      */
-    private static int loxyTrueBlack(String name, int original) {
+    @VisibleForTesting(visibility = VisibleForTesting.Visibility.PACKAGE)
+    static int loxyExtraDark(String name, int original) {
         switch (name) {
             case "background":
             case "surface":
             case "surface_dim":
             case "surface_bright":
+            case "surface_variant":
             case "surface_container_lowest":
             case "surface_container_low":
             case "surface_container":
             case "surface_container_high":
             case "surface_container_highest":
+            case "inverse_on_surface":
+            case "neutral1_800":
+            case "neutral1_900":
+            case "neutral1_1000":
+            case "neutral2_800":
+            case "neutral2_900":
+            case "neutral2_1000":
                 return 0xFF000000;
-            case "surface_variant": {
-                int r = Math.round(0x16 * 0.92f + android.graphics.Color.red(original) * 0.08f);
-                int g = Math.round(0x16 * 0.92f + android.graphics.Color.green(original) * 0.08f);
-                int b = Math.round(0x18 * 0.92f + android.graphics.Color.blue(original) * 0.08f);
-                return android.graphics.Color.argb(255, r, g, b);
-            }
+            case "on_background":
+            case "on_surface":
+            case "inverse_surface":
+            case "neutral1_0":
+            case "neutral1_10":
+            case "neutral1_50":
+            case "neutral1_100":
+            case "neutral2_0":
+            case "neutral2_10":
+            case "neutral2_50":
+            case "neutral2_100":
+                return 0xFFFFFFFF;
+            case "on_surface_variant":
+                return 0xB3FFFFFF;
             default:
                 return original;
         }
