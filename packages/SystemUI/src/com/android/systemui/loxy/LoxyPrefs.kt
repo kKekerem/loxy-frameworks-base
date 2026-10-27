@@ -67,6 +67,8 @@ object LoxyPrefs {
             LoxyKeys.GLASS_BLUR_RADIUS,
             LoxyKeys.GLASS_TINT_ALPHA,
             LoxyKeys.TRANSLUCENT_ALPHA,
+            // "Cam yoğunluğu": LoxyMaterial.resolve scales glass blur and tint by it.
+            LoxyKeys.GLASS_LIQUID,
         )
 
     private val observer =
