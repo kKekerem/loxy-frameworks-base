@@ -31,6 +31,7 @@ import com.android.systemui.power.shared.model.ScreenPowerState
 import com.android.systemui.power.shared.model.WakeSleepReason
 import com.android.systemui.scene.shared.model.Scenes
 import com.android.systemui.statusbar.LightRevealEffect
+import com.android.systemui.statusbar.LoxyReveal
 import com.android.systemui.util.kotlin.BooleanFlowOperators.anyOf
 import com.android.systemui.util.kotlin.sample
 import dagger.Lazy
@@ -103,7 +104,13 @@ constructor(
      * LiftReveal.
      */
     val lightRevealEffect: Flow<LightRevealEffect> =
-        transitionInteractor.startedKeyguardTransitionStep.sample(repository.revealEffect)
+        transitionInteractor.startedKeyguardTransitionStep.sample(repository.revealEffect) {
+            step,
+            effect ->
+            // Loxy: going dark (AOD, dozing, off) plays the user's screen-off style
+            // (loxy_screen_off_anim); waking keeps the screen-on style the repository chose.
+            if (!willBeRevealedInState(step.to)) LoxyReveal.forScreenOff() ?: effect else effect
+        }
 
     /** Limit the max alpha for the scrim to allow for some transparency */
     val maxAlpha: Flow<Float> =

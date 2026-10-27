@@ -32,6 +32,13 @@ object LoxyReveal {
     /** Effect for turning the screen off, or null to keep the AOSP effect. */
     fun forScreenOff(context: Context): LightRevealEffect? = byName(read(context, KEY_OFF))
 
+    /**
+     * Screen-off effect from the [com.android.systemui.loxy.LoxyPrefs] cache (no Binder call),
+     * for the keyguard transitions to AOD / dozing; null keeps the AOSP effect.
+     */
+    fun forScreenOff(): LightRevealEffect? =
+        byName(com.android.systemui.loxy.LoxyPrefs.getString(KEY_OFF, "fade"))
+
     private fun read(context: Context, key: String) =
         Settings.Secure.getString(context.contentResolver, key) ?: "fade"
 

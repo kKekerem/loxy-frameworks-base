@@ -32,8 +32,9 @@ import com.loxy.common.LoxyMaterial
 /**
  * Loxy tweaks for the (A17, View based) volume dialog:
  * - [LoxyKeys.VOLUME_POSITION] "left" docks the vertical dialog on the left edge. "right" is
- *   stock. "bottom" and "island" are not supported by this dialog yet and behave like "right".
- * - VOLUME material: fill alpha of the dialog / ringer backgrounds plus a glass rim.
+ *   stock (Loxy UI offers only these two).
+ * - VOLUME material: fill alpha of the dialog / ringer backgrounds, a real backdrop blur for
+ *   glass where the device can blur, plus a glass rim.
  */
 object LoxyVolumeDialog {
     private const val TAG = "LoxyVolumeDialog"
@@ -81,7 +82,12 @@ object LoxyVolumeDialog {
         }
     }
 
-    /** Applies the VOLUME material to the dialog backgrounds. Stock look when uninitialised. */
+    /**
+     * Applies the VOLUME material to the dialog backgrounds. Stock look when uninitialised.
+     * "Sıvı cam" really blurs what is behind the panel (a background blur of the dialog window,
+     * clipped to the panel) where the device can blur; otherwise glass is the opaque acrylic
+     * fallback of [LoxyMaterials.fillAlpha] (constitution: Kawase blur or opaque acrylic).
+     */
     @JvmStatic
     fun applyMaterial(root: View) {
         if (LoxyPrefs.material(root.context, LoxyMaterial.VOLUME) == null) return
@@ -89,10 +95,18 @@ object LoxyVolumeDialog {
         val rim = LoxyMaterials.wantsSpecularEdge(LoxyMaterial.VOLUME)
         val radius =
             root.resources.getDimensionPixelSize(R.dimen.volume_dialog_background_corner_radius)
+        val blur = LoxyMaterials.wantsBackdropBlur(LoxyMaterial.VOLUME)
         for (id in intArrayOf(R.id.volume_dialog_background, R.id.ringer_buttons_background)) {
             val v = root.findViewById<View>(id) ?: continue
-            // These views draw only their background, so view alpha == fill alpha.
-            v.alpha = alpha
+            if (blur) {
+                // The fill keeps its colour at the material's alpha over the blurred backdrop.
+                v.alpha = 1f
+                applyBackdropBlur(v, radius.toFloat(), (alpha * 255).toInt())
+            } else {
+                // These views draw only their background, so view alpha == fill alpha.
+                removeBackdropBlur(v)
+                v.alpha = alpha
+            }
         }
         val background = root.findViewById<View>(R.id.volume_dialog_background) ?: return
         if (rim) {
@@ -102,6 +116,50 @@ object LoxyVolumeDialog {
         } else if (background.foreground is LoxySpecularEdgeDrawable) {
             background.foreground = null
         }
+    }
+
+    /** Tag holding the view's own background while a backdrop blur layer is under it. */
+    private val ORIGINAL_BACKGROUND = R.id.volume_dialog_background
+
+    private fun applyBackdropBlur(v: View, radius: Float, fillAlpha: Int) {
+        val install = Runnable {
+            val vri = v.viewRootImpl ?: return@Runnable
+            val original =
+                (v.getTag(ORIGINAL_BACKGROUND) as? android.graphics.drawable.Drawable)
+                    ?: v.background?.also { v.setTag(ORIGINAL_BACKGROUND, it) }
+                    ?: return@Runnable
+            try {
+                val blurLayer = vri.createBackgroundBlurDrawable()
+                blurLayer.setBlurRadius(LoxyMaterials.blurRadiusPx(LoxyMaterial.VOLUME, 0))
+                blurLayer.setCornerRadius(radius)
+                val fill = original.constantState?.newDrawable(v.resources)?.mutate() ?: original
+                fill.alpha = fillAlpha
+                v.background = android.graphics.drawable.LayerDrawable(arrayOf(blurLayer, fill))
+            } catch (e: RuntimeException) {
+                Log.w(TAG, "Volume panel blur unavailable", e)
+            }
+        }
+        if (v.isAttachedToWindow) {
+            install.run()
+        } else {
+            v.addOnAttachStateChangeListener(
+                object : View.OnAttachStateChangeListener {
+                    override fun onViewAttachedToWindow(view: View) {
+                        view.removeOnAttachStateChangeListener(this)
+                        install.run()
+                    }
+
+                    override fun onViewDetachedFromWindow(view: View) {}
+                }
+            )
+        }
+    }
+
+    private fun removeBackdropBlur(v: View) {
+        val original = v.getTag(ORIGINAL_BACKGROUND) as? android.graphics.drawable.Drawable
+            ?: return
+        v.background = original
+        v.setTag(ORIGINAL_BACKGROUND, null)
     }
 
     /** Sign of the slide-in translation: the dialog enters from the edge it is docked to. */

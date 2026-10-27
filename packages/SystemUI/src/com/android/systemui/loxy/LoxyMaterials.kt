@@ -142,10 +142,14 @@ object LoxyMaterials {
         }
     }
 
-    /** Neutral dark glass tint used by Loxy's own surfaces (power menu buttons, island...). */
+    /**
+     * Neutral dark glass tint used by Loxy's own surfaces (power menu buttons, island...). In
+     * "Ekstra koyu" the glass is black (black, white and the accent only, no grey).
+     */
     @JvmStatic
     fun glassTint(surface: String): Int {
-        val base = Color.rgb(28, 28, 32)
+        val extraDark = LoxyPrefs.getBool(com.loxy.common.LoxyKeys.EXTRA_DARK_ACTIVE, false)
+        val base = if (extraDark) Color.BLACK else Color.rgb(28, 28, 32)
         return ColorUtils.setAlphaComponent(base, fillAlpha(surface))
     }
 }
