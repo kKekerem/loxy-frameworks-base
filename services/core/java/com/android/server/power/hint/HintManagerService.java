@@ -324,12 +324,11 @@ public final class HintManagerService extends SystemService {
         mPowerHalVersion = 0;
         mVendorApiLevel = Integer.parseInt(SystemProperties.get(PROPERTY_VENDOR_API_LEVEL, ""));
         mUsesFmq = false;
-        if (mPowerHal != null) {
-            try {
-                mSupportInfo = getSupportInfo();
-            } catch (RemoteException e) {
-                throw new IllegalStateException("Could not contact PowerHAL!", e);
-            }
+        // Loxy: no AIDL power HAL (e.g. begonia): getSupportInfo() returns the defaults then.
+        try {
+            mSupportInfo = getSupportInfo();
+        } catch (RemoteException e) {
+            throw new IllegalStateException("Could not contact PowerHAL!", e);
         }
         if (mSupportInfo.headroom.isCpuSupported) {
             mCpuHeadroomCache = new HeadroomCache<>(2, mSupportInfo.headroom.cpuMinIntervalMillis);
@@ -363,9 +362,11 @@ public final class HintManagerService extends SystemService {
 
     SupportInfo getSupportInfo() throws RemoteException {
         try {
-            mPowerHalVersion = mPowerHal.getInterfaceVersion();
-            if (mPowerHalVersion >= 6) {
-                return mPowerHal.getSupportInfo();
+            if (mPowerHal != null) {  // Loxy: no AIDL power HAL: fall through to the defaults
+                mPowerHalVersion = mPowerHal.getInterfaceVersion();
+                if (mPowerHalVersion >= 6) {
+                    return mPowerHal.getSupportInfo();
+                }
             }
         } catch (RemoteException e) {
             throw new IllegalStateException("Could not contact PowerHAL!", e);
