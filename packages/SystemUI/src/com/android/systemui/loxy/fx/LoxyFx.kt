@@ -21,6 +21,7 @@ import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Main
 import com.android.systemui.loxy.LoxyPrefs
 import com.loxy.common.LoxyKeys
+import com.loxy.common.LoxySprings
 import javax.inject.Inject
 import kotlin.math.abs
 import kotlin.math.min
@@ -102,7 +103,7 @@ class FxRun(
 
     /** Applies the speed / bounce of Loxy UI > Motion to every spring of this run. */
     fun tune(context: Context) {
-        val speed = LoxyPrefs.getInt(context, LoxyKeys.MOTION_SPEED, 115) / 100f
+        val speed = LoxyPrefs.getInt(context, LoxyKeys.MOTION_SPEED, LoxySprings.MOTION_SPEED_DEFAULT) / 100f
         val bounce = LoxyPrefs.getInt(context, LoxyKeys.MOTION_BOUNCE, 50)
         for (s in arrayOf(p, fade, aux, scan)) {
             s.stiffness *= speed * speed
