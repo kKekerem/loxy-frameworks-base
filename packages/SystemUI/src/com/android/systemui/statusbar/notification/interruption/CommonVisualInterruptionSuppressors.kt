@@ -160,6 +160,23 @@ class PeekDndSuppressor :
     override fun shouldSuppress(entry: NotificationEntry) = entry.shouldSuppressPeek()
 }
 
+/**
+ * Loxy: with the "Adadan" notification style (loxy_notif_anim = island) the dynamic island shows
+ * new notifications itself (LoxyServices LiveActivityListener); no heads-up on top of it.
+ * Full-screen notifications (calls, alarms) keep their own UI.
+ */
+class PeekLoxyIslandSuppressor :
+    VisualInterruptionFilter(types = setOf(PEEK), reason = "shown by the Loxy island") {
+    override fun shouldSuppress(entry: NotificationEntry) =
+        com.android.systemui.loxy.LoxyPrefs.getString(com.loxy.common.LoxyKeys.NOTIF_ANIM, "") ==
+            "island" &&
+            com.android.systemui.loxy.LoxyPrefs.getBool(
+                com.android.systemui.loxy.LoxySysuiKeys.ISLAND_VISIBLE,
+                false,
+            ) &&
+            entry.sbn.notification.fullScreenIntent == null
+}
+
 class PeekNotImportantSuppressor :
     VisualInterruptionFilter(types = setOf(PEEK), reason = "importance < HIGH") {
     override fun shouldSuppress(entry: NotificationEntry) = entry.importance < IMPORTANCE_HIGH

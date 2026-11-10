@@ -168,6 +168,7 @@ constructor(
         addFilter(PeekAlreadyBubbledSuppressor(statusBarStateController, bubbles))
         addFilter(PeekDndSuppressor())
         addFilter(PeekNotImportantSuppressor())
+        addFilter(PeekLoxyIslandSuppressor())
         addCondition(PeekDeviceNotInUseSuppressor(powerManager, statusBarStateController))
         addFilter(PeekOldWhenSuppressor(systemClock))
         addFilter(PulseEffectSuppressor())
