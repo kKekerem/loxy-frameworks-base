@@ -19,6 +19,8 @@
 package com.android.compose.theme
 
 import android.content.Context
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -77,7 +79,7 @@ fun PlatformTheme(isDarkTheme: Boolean = isSystemInDarkTheme(), content: @Compos
     MaterialTheme(
         colorScheme = colorScheme,
         typography = typography,
-        motionScheme = ExpressiveMotionScheme,
+        motionScheme = LoxyMotionScheme,
     ) {
         CompositionLocalProvider(
             LocalAndroidColorScheme provides androidColorScheme,
@@ -113,4 +115,28 @@ private fun platformColorScheme(isDarkTheme: Boolean, context: Context): ColorSc
     }
 }
 
-private val ExpressiveMotionScheme = MotionScheme.expressive()
+/**
+ * Loxy motion (user decision 10 Nov): faster than M3 Expressive and with a clear overshoot on
+ * everything that moves or changes size ("yay"): it goes past its target and settles back.
+ * Effects (alpha, colour) never overshoot. Springs run on the frame clock, so a 120 Hz panel
+ * animates at 120 fps.
+ */
+private object LoxyMotionScheme : MotionScheme {
+    override fun <T> defaultSpatialSpec(): FiniteAnimationSpec<T> =
+        spring(dampingRatio = 0.62f, stiffness = 800f)
+
+    override fun <T> fastSpatialSpec(): FiniteAnimationSpec<T> =
+        spring(dampingRatio = 0.65f, stiffness = 1600f)
+
+    override fun <T> slowSpatialSpec(): FiniteAnimationSpec<T> =
+        spring(dampingRatio = 0.7f, stiffness = 420f)
+
+    override fun <T> defaultEffectsSpec(): FiniteAnimationSpec<T> =
+        spring(dampingRatio = 1f, stiffness = 1800f)
+
+    override fun <T> fastEffectsSpec(): FiniteAnimationSpec<T> =
+        spring(dampingRatio = 1f, stiffness = 3800f)
+
+    override fun <T> slowEffectsSpec(): FiniteAnimationSpec<T> =
+        spring(dampingRatio = 1f, stiffness = 900f)
+}
