@@ -31,6 +31,7 @@ import com.android.systemui.statusbar.notification.shared.ActiveBundleModel
 import com.android.systemui.statusbar.notification.shared.ActiveNotificationEntryModel
 import com.android.systemui.statusbar.notification.shared.ActiveNotificationGroupModel
 import com.android.systemui.statusbar.notification.shared.ActiveNotificationModel
+import com.android.systemui.statusbar.notification.shared.CallType
 import com.android.wm.shell.bubbles.Bubbles
 import java.util.Optional
 import javax.inject.Inject
@@ -74,6 +75,7 @@ constructor(
         showRepliedMessages: Boolean = true,
         showPulsing: Boolean = true,
         showAodPromoted: Boolean = true,
+        showIslandActivities: Boolean = true,
     ): Flow<Set<ActiveNotificationIconModel>> {
         return combine(
             activeNotificationsRepository.activeNotifications,
@@ -102,7 +104,8 @@ constructor(
                         // arguments
                         ?.mergeSecond { notifModel: ActiveNotificationModel ->
                             notifModel
-                                .takeIf {
+                                .takeIf { showIslandActivities || !isLoxyIslandActivity(it) }
+                                ?.takeIf {
                                     shouldShowNotificationIcon(
                                         model = notifModel,
                                         showAmbient = showAmbient,
@@ -120,6 +123,21 @@ constructor(
                 .toSet()
         }
     }
+
+    /**
+     * Loxy: what the dynamic island presents (LoxyServices' LiveActivity: Live Updates, calls,
+     * ongoing and foreground service notifications) is not repeated as a status bar icon while
+     * the island is on, just like the activity chips (OngoingActivityChipsViewModel).
+     */
+    private fun isLoxyIslandActivity(model: ActiveNotificationModel): Boolean =
+        com.android.systemui.loxy.LoxyPrefs.getString(
+            com.loxy.common.LoxyKeys.ISLAND_MODE,
+            "auto",
+        ) != "off" &&
+            (model.isOngoingEvent ||
+                model.isForegroundService ||
+                model.promotedContent != null ||
+                model.callType != CallType.None)
 
     private fun shouldShowBundleIcon(
         model: ActiveBundleModel,
@@ -244,6 +262,7 @@ constructor(
                     showLowPriority = showSilentIcons,
                     showDismissed = false,
                     showRepliedMessages = false,
+                    showIslandActivities = false,
                 )
             }
             .flowOn(bgContext)
