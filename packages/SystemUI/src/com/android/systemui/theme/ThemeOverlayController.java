@@ -90,7 +90,10 @@ import com.android.systemui.util.kotlin.JavaAdapter;
 import com.android.systemui.util.settings.SecureSettings;
 
 import com.google.ux.material.libmonet.dynamiccolor.DynamicColor;
+import com.google.ux.material.libmonet.dynamiccolor.DynamicScheme;
 import com.google.ux.material.libmonet.dynamiccolor.MaterialDynamicColors;
+import com.google.ux.material.libmonet.hct.Hct;
+import com.google.ux.material.libmonet.palettes.TonalPalette;
 
 import kotlinx.coroutines.flow.Flow;
 import kotlinx.coroutines.flow.StateFlow;
@@ -747,14 +750,10 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
             List<Pair<String, DynamicColor>> colors) {
         colors.forEach(p -> {
             String prefix = "android:color/system_" + p.first;
-            int dark = p.second.getArgb(mDarkColorScheme.getMaterialScheme());
-            if (mLoxyExtraDark) {
-                dark = loxyExtraDark(p.first, dark);
-            }
-
             overlay.setResourceValue(prefix + "_light", TYPE_INT_COLOR_ARGB8,
-                    p.second.getArgb(mLightColorScheme.getMaterialScheme()), null);
-            overlay.setResourceValue(prefix + "_dark", TYPE_INT_COLOR_ARGB8, dark, null);
+                    loxyArgb(p.first, p.second, mLightColorScheme, false), null);
+            overlay.setResourceValue(prefix + "_dark", TYPE_INT_COLOR_ARGB8,
+                    loxyArgb(p.first, p.second, mDarkColorScheme, true), null);
         });
     }
 
@@ -764,34 +763,54 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
     private volatile boolean mLoxyExtraDark;
 
     /**
-     * Loxy "Extra Dark" (One UI + iOS 26 blend): pure black backgrounds with
-     * slightly lifted grey containers, keeping ~8% of the palette tint so the
-     * accent colour still reads through. Only surface/background roles change.
+     * Loxy three-colour system (user decision 10 Nov): black, white and the accent. Every colour
+     * of the neutral palettes loses its chroma (pure greys of the same tone, no wallpaper or
+     * accent tint), pages are pure black / pure white and the surface containers (cards, menus,
+     * dialogs, options) are only a step lighter than black or darker than white. "Ekstra koyu"
+     * keeps the containers black too. Accent palettes are untouched.
      */
-    private static int loxyExtraDark(String name, int original) {
-        // Loxy (user decision 23 Oct): dark mode is true black. The window, cards, buttons and
-        // every surface container are black; only the variant surface (chips, switch tracks)
-        // keeps a faint lift so those controls stay visible.
+    private int loxyArgb(String name, DynamicColor color, ColorScheme scheme, boolean dark) {
+        DynamicScheme s = scheme.getMaterialScheme();
+        int argb = color.getArgb(s);
+        TonalPalette palette = color.palette.apply(s);
+        if (palette != s.neutralPalette && palette != s.neutralVariantPalette) return argb;
+        int surface = loxySurface(name, dark, dark && mLoxyExtraDark);
+        return surface != 0 ? surface : loxyGrey(argb);
+    }
+
+    /** The same tone without chroma. */
+    private static int loxyGrey(int argb) {
+        return (argb & 0xFF000000) | (Hct.from(0, 0, Hct.fromInt(argb).getTone()).toInt()
+                & 0x00FFFFFF);
+    }
+
+    /** Page and container colours of the three-colour system; 0 for other roles. */
+    private static int loxySurface(String name, boolean dark, boolean extraDark) {
         switch (name) {
             case "background":
             case "surface":
-            case "surface_dim":
-            case "surface_bright":
             case "surface_container_lowest":
+                return dark ? 0xFF000000 : 0xFFFFFFFF;
+            case "surface_dim":
+                return dark ? 0xFF000000 : 0xFFE6E6E6;
+            case "surface_bright":
+                return dark ? (extraDark ? 0xFF000000 : 0xFF1A1A1A) : 0xFFFFFFFF;
             case "surface_container_low":
+                return dark ? (extraDark ? 0xFF000000 : 0xFF0A0A0A) : 0xFFF8F8F8;
             case "surface_container":
+                return dark ? (extraDark ? 0xFF000000 : 0xFF0F0F0F) : 0xFFF3F3F3;
             case "surface_container_high":
+                return dark ? (extraDark ? 0xFF000000 : 0xFF141414) : 0xFFEEEEEE;
             case "surface_container_highest":
-                return 0xFF000000;
-            case "surface_variant": {
-                final float tint = 0.08f;
-                int r = Math.round(0x16 * (1 - tint) + Color.red(original) * tint);
-                int g = Math.round(0x16 * (1 - tint) + Color.green(original) * tint);
-                int b = Math.round(0x18 * (1 - tint) + Color.blue(original) * tint);
-                return Color.argb(255, r, g, b);
-            }
+                return dark ? (extraDark ? 0xFF000000 : 0xFF1A1A1A) : 0xFFE9E9E9;
+            case "surface_variant":
+                // Chips and switch tracks keep a faint lift even in extra dark.
+                return dark ? 0xFF1A1A1A : 0xFFE9E9E9;
+            case "on_background":
+            case "on_surface":
+                return dark ? 0xFFFFFFFF : 0xFF000000;
             default:
-                return original;
+                return 0;
         }
     }
 
@@ -815,13 +834,15 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
                     && res.getColor(android.R.color.system_accent3_500, theme)
                     == mColorScheme.getAccent3().getS500()
                     && res.getColor(android.R.color.system_neutral1_500, theme)
-                    == mColorScheme.getNeutral1().getS500()
+                    == loxyGrey(mColorScheme.getNeutral1().getS500())
                     && res.getColor(android.R.color.system_neutral2_500, theme)
-                    == mColorScheme.getNeutral2().getS500()
+                    == loxyGrey(mColorScheme.getNeutral2().getS500())
                     && res.getColor(android.R.color.system_outline_variant_dark, theme)
-                    == dynamicColors.outlineVariant().getArgb(mDarkColorScheme.getMaterialScheme())
+                    == loxyArgb("outline_variant", dynamicColors.outlineVariant(),
+                            mDarkColorScheme, true)
                     && res.getColor(android.R.color.system_outline_variant_light, theme)
-                    == dynamicColors.outlineVariant().getArgb(mLightColorScheme.getMaterialScheme())
+                    == loxyArgb("outline_variant", dynamicColors.outlineVariant(),
+                            mLightColorScheme, false)
                     && res.getColor(android.R.color.system_primary_container_dark, theme)
                     == dynamicColors.primaryContainer().getArgb(
                     mDarkColorScheme.getMaterialScheme())
