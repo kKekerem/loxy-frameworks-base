@@ -53,12 +53,12 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Loxy power menu for [com.loxy.common.LoxyKeys.POWER_MENU_STYLE] "slide" and "side". The default
- * "pills" style keeps the AOSP GlobalActionsDialogLite (with Loxy material), so this class is only
- * ever used when the user opted in.
+ * Loxy power menu for [com.loxy.common.LoxyKeys.POWER_MENU_STYLE] "slide" (the default since
+ * 10 Nov) and "side"; "pills" keeps the AOSP GlobalActionsDialogLite (with Loxy material).
  *
- * - slide: iOS-like "slide to power off" track, the other actions as round glass buttons and a
- *   cancel pill at the bottom.
+ * - slide: iOS-like "slide to power off" track, the other actions as Material 3 style tonal
+ *   squircle tiles with their label, and a cancel pill at the bottom; everything springs in and
+ *   gives a little when pressed.
  * - side: a vertical list of glass pills docked to the right edge.
  *
  * All motion uses springs (constitution Madde 24); shapes are superellipses.
@@ -249,6 +249,7 @@ class LoxyPowerMenu(
                 isFocusable = true
                 setOnClickListener { dismiss() }
             }
+        pressSpring(cancel, cancel)
         root.addView(
             cancel,
             FrameLayout.LayoutParams(
@@ -271,13 +272,15 @@ class LoxyPowerMenu(
                 contentDescription = entry.label
                 setOnClickListener { runEntry(entry) }
             }
-        val disc =
-            FrameLayout(context).apply { background = glass(dp(22f).toFloat()) }
-        disc.addView(
-            icon(entry, dp(26f), Color.WHITE),
-            FrameLayout.LayoutParams(dp(26f), dp(26f), Gravity.CENTER),
+        // A tonal tile (M3 shape family "large", drawn as a Loxy squircle) rather than a disc.
+        val tile =
+            FrameLayout(context).apply { background = glass(dp(24f).toFloat()) }
+        tile.addView(
+            icon(entry, dp(28f), Color.WHITE),
+            FrameLayout.LayoutParams(dp(28f), dp(28f), Gravity.CENTER),
         )
-        column.addView(disc, LinearLayout.LayoutParams(dp(60f), dp(60f)))
+        column.addView(tile, LinearLayout.LayoutParams(dp(68f), dp(68f)))
+        pressSpring(column, tile)
         column.addView(
             label(entry.label, 12f, 0xD9FFFFFF.toInt()).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
@@ -350,6 +353,26 @@ class LoxyPowerMenu(
             },
             order * 28L,
         )
+    }
+
+    /** Pressing [target] shrinks [view] a little; letting go it springs back past its size. */
+    private fun pressSpring(target: View, view: View) {
+        val force = SpringForce(1f).setStiffness(PRESS_STIFFNESS).setDampingRatio(PRESS_DAMPING)
+        val sx = SpringAnimation(view, DynamicAnimation.SCALE_X).setSpring(force)
+        val sy = SpringAnimation(view, DynamicAnimation.SCALE_Y).setSpring(force)
+        target.setOnTouchListener { _, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    sx.animateToFinalPosition(PRESS_SCALE)
+                    sy.animateToFinalPosition(PRESS_SCALE)
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    sx.animateToFinalPosition(1f)
+                    sy.animateToFinalPosition(1f)
+                }
+            }
+            false // the click still goes to the view
+        }
     }
 
     private fun dp(value: Float): Int = (value * density + 0.5f).toInt()
@@ -505,6 +528,10 @@ class LoxyPowerMenu(
     }
 
     companion object {
+        private const val PRESS_SCALE = 0.9f
+        private const val PRESS_STIFFNESS = 1500f
+        private const val PRESS_DAMPING = 0.55f
+
         const val STYLE_PILLS = "pills"
         const val STYLE_SLIDE = "slide"
         const val STYLE_SIDE = "side"
