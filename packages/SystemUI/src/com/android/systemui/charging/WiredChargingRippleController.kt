@@ -212,6 +212,7 @@ constructor(
         if (loxyView?.parent != null) return
         val view = LoxyChargingEffectView(context)
         loxyView = view
+        LoxyChargeEffectState.active = true
         val battery =
             context.registerReceiver(
                 null,
@@ -256,6 +257,7 @@ constructor(
                         Runnable {
                             if (view.parent != null) windowManager.removeView(view)
                             loxyView = null
+                            LoxyChargeEffectState.active = false
                         },
                     )
                 }

@@ -1287,13 +1287,36 @@ public class KeyguardIndicationController {
                     : R.string.keyguard_plugged_in;
         }
 
+        String text;
         if (hasChargingTime) {
             String chargingTimeFormatted = Formatter.formatShortElapsedTimeRoundingUpToMinutes(
                     mContext, mChargingTimeRemaining);
-            return mContext.getResources().getString(chargingId, chargingTimeFormatted,
+            text = mContext.getResources().getString(chargingId, chargingTimeFormatted,
                     percentage);
         } else {
-            return mContext.getResources().getString(chargingId, percentage);
+            text = mContext.getResources().getString(chargingId, percentage);
+        }
+        return text + loxyChargingWatts();
+    }
+
+    /**
+     * Loxy: the live charging power (" · 18 W") after the charging text, on the lock screen and
+     * the AOD, for as long as a charger is plugged in; "" when the battery reports no current.
+     */
+    private String loxyChargingWatts() {
+        try {
+            Intent battery = mContext.registerReceiver(null,
+                    new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            int millivolts = battery == null ? 0
+                    : battery.getIntExtra(android.os.BatteryManager.EXTRA_VOLTAGE, 0);
+            android.os.BatteryManager bm =
+                    mContext.getSystemService(android.os.BatteryManager.class);
+            long microamps = bm == null ? 0 : Math.abs((long) bm.getIntProperty(
+                    android.os.BatteryManager.BATTERY_PROPERTY_CURRENT_NOW));
+            float watts = microamps * millivolts / 1e9f;
+            return watts >= 0.5f ? String.format(" · %.0f W", watts) : "";
+        } catch (RuntimeException e) {
+            return "";
         }
     }
 

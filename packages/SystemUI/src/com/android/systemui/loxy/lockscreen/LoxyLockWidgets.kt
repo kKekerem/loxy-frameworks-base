@@ -45,6 +45,7 @@ import com.android.systemui.shade.ShadeDisplayAware
 import com.loxy.common.LoxyDesign
 import com.loxy.common.LoxyKeys
 import com.loxy.common.LoxyMaterial
+import com.loxy.common.LoxySprings
 import dagger.Lazy
 import javax.inject.Inject
 import org.json.JSONArray
@@ -229,9 +230,28 @@ class LoxyLockWidgetGrid(
         }
     }
 
+    /** The charging animation draws its level / wattage here: the widgets fade out meanwhile. */
+    private val chargeFade =
+        androidx.dynamicanimation.animation.SpringAnimation(
+                this,
+                androidx.dynamicanimation.animation.DynamicAnimation.ALPHA,
+            )
+            .setSpring(
+                androidx.dynamicanimation.animation.SpringForce()
+                    .setStiffness(LoxySprings.BASELINE[0])
+                    .setDampingRatio(1f)
+            )
+
+    private val chargeListener =
+        com.android.systemui.charging.LoxyChargeEffectState.Listener { active ->
+            chargeFade.animateToFinalPosition(if (active) 0f else 1f)
+        }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         LoxyPrefs.addListener(this)
+        com.android.systemui.charging.LoxyChargeEffectState.addListener(chargeListener)
+        alpha = if (com.android.systemui.charging.LoxyChargeEffectState.active) 0f else 1f
         try {
             context.registerReceiver(
                 unlockReceiver,
@@ -247,6 +267,8 @@ class LoxyLockWidgetGrid(
 
     override fun onDetachedFromWindow() {
         LoxyPrefs.removeListener(this)
+        com.android.systemui.charging.LoxyChargeEffectState.removeListener(chargeListener)
+        chargeFade.cancel()
         try {
             context.unregisterReceiver(unlockReceiver)
         } catch (e: RuntimeException) {
