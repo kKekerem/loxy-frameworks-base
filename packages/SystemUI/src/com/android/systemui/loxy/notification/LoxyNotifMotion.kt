@@ -74,10 +74,18 @@ object LoxyNotifMotion {
     ) : Choreographer.FrameCallback {
         // p: the main progress 0 -> 1; q: a second, slower progress (droplet height).
         val p: FxSpring
-        val q = FxSpring(0f, 300f, 0.82f)
+        val q = FxSpring(0f, 300f, 0.68f)
         val dp = row.resources.displayMetrics.density
         val matrix = Matrix()
         val camera = Camera()
+        /** Bottom of the camera cutout (where the island sits); the droplet comes out of it. */
+        val islandBottom: Float =
+            row.rootWindowInsets
+                ?.displayCutout
+                ?.boundingRectTop
+                ?.takeIf { !it.isEmpty }
+                ?.bottom
+                ?.toFloat() ?: (6f * dp)
         var lastNanos = 0L
         var done = false
 
@@ -143,12 +151,15 @@ object LoxyNotifMotion {
                     alpha = (t * 2.5f).coerceIn(0f, 1f)
                 }
                 DROPLET -> {
-                    // A pill under the status bar: narrow first, then it widens (p) and grows
-                    // down into the card (q, slower).
+                    // A pill under the island / notch: narrow first, then it widens (p) and
+                    // drops down into the card (q, slower), overshooting a little.
                     val sx = 0.22f + 0.78f * t
                     val sy = 0.28f + 0.72f * q.value
                     matrix.setScale(sx, sy, w / 2f, 0f)
-                    matrix.postTranslate(0f, -(finalY - 6f * dp).coerceAtLeast(0f) * (1f - q.value))
+                    matrix.postTranslate(
+                        0f,
+                        -(finalY - islandBottom).coerceAtLeast(0f) * (1f - q.value),
+                    )
                     alpha = (q.value * 3f).coerceIn(0f, 1f)
                 }
                 FADE_RISE -> {

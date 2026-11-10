@@ -37,10 +37,17 @@ object DualShadeFlag {
     //  Remove it and any usages once the bug is fixed.
     val isDesktopDevice = statusBarPopupChips()
 
+    /**
+     * Loxy: Dual Shade is always available (One UI style: pull down on the left for
+     * notifications, on the right for Quick Settings). Whether it is used follows
+     * config_dualShadeEnabledByDefault and the Loxy QS layout setting (ShadeConfigRepository).
+     */
+    const val LOXY_DUAL_SHADE = true
+
     /** Whether the feature is enabled. */
     @JvmStatic
     inline val isEnabled
-        get() = (dualShade() || isDesktopDevice) && SceneContainerFlag.isEnabled
+        get() = (dualShade() || isDesktopDevice || LOXY_DUAL_SHADE) && SceneContainerFlag.isEnabled
 
     /**
      * Called to ensure code is only run when the flag is enabled. This protects users from the

@@ -62,12 +62,19 @@ object LoxyNotchDetach {
     /** Animation id for [view]: per-app override, else the global choice. */
     @JvmStatic
     fun styleFor(view: ExpandableView): String {
-        if (LoxyPrefs.getInt(LoxyKeys.QUALITY_TIER, 0) >= 2) return AOSP // weak GPU fallback
         val pkg =
             (view as? ExpandableNotificationRow)?.entryAdapter?.sbn?.packageName
         val perApp = LoxyAppStyles.forPackage(pkg)?.anim
-        if (!perApp.isNullOrEmpty()) return perApp
-        return LoxyPrefs.getString(LoxyKeys.NOTIF_ANIM, NOTCH_DETACH)
+        val style =
+            if (!perApp.isNullOrEmpty()) perApp
+            else LoxyPrefs.getString(LoxyKeys.NOTIF_ANIM, NOTCH_DETACH)
+        // Weak GPU: the shader drop becomes the view-only droplet, which still comes out of the
+        // island / notch instead of dropping in from the top of the screen.
+        return if (style == NOTCH_DETACH && LoxyPrefs.getInt(LoxyKeys.QUALITY_TIER, 0) >= 2) {
+            LoxyNotifMotion.DROPLET
+        } else {
+            style
+        }
     }
 
     /**
