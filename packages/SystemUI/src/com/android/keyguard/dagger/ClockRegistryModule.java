@@ -64,11 +64,11 @@ public abstract class ClockRegistryModule {
                 mainDispatcher,
                 bgDispatcher,
                 /* handleAllUsers= */ true,
-                new DefaultClockProvider(
+                new LoxyBuiltInClockProvider(context, new DefaultClockProvider(
                         layoutInflater,
                         resources,
                         vibrator
-                ),
+                )),
                 context.getString(R.string.lockscreen_clock_id_fallback),
                 clockBuffers,
                 /* keepAllLoaded = */ false,

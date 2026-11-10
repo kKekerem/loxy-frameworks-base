@@ -574,6 +574,8 @@ android_library {
         "personalcontext_ace_visualizer",
         // Loxy OS shared contract (settings keys, materials, squircle, springs).
         "LoxyCommon",
+        // Loxy lock screen clocks, built in (ClockRegistryModule).
+        "LoxyClocksLib",
     ],
     enable_ksp: true,
     annotation_processor_flags: [
