@@ -234,6 +234,111 @@ public class ImageWallpaper extends WallpaperService {
                 new android.os.Handler(Looper.getMainLooper());
         private final android.view.Choreographer.FrameCallback mLoxyTick = this::loxyDoFrame;
 
+        // ------------------------------------------------------------------ Loxy tilt
+        // User, 11 Nov: tilting the phone left / right moves the still wallpaper too (the tilt
+        // parallax only existed in the Loxy parallax live wallpaper). The picture is drawn a
+        // little zoomed and slides behind the screen with a spring; the game rotation vector
+        // (gyro + accelerometer) is listened to only while the wallpaper is visible.
+        private static final String LOXY_TILT_KEY = "loxy_wall_tilt";
+        /** Zoom over the screen so the edges never show while the picture slides. */
+        private static final float LOXY_TILT_ZOOM = 1.07f;
+        /** Tilt (rad) that moves the picture by its full range. */
+        private static final float LOXY_TILT_MAX_ANGLE = 0.30f;
+        /** Spring of the slide: Loxy baseline damping, a soft stiffness for a heavy picture. */
+        private static final float LOXY_TILT_STIFFNESS = 140f;
+        private static final float LOXY_TILT_DAMPING = 0.85f;
+        private android.hardware.SensorManager mLoxySensors;
+        private boolean mLoxyTiltListening;
+        private float mLoxyRefPitch = Float.NaN;
+        private float mLoxyRefRoll = Float.NaN;
+        /** Target and current offset (-1..1 of the range) and velocity, x and y. */
+        private final float[] mLoxyTiltTarget = new float[2];
+        private final float[] mLoxyTiltPos = new float[2];
+        private final float[] mLoxyTiltVel = new float[2];
+        private final float[] mLoxyRot = new float[9];
+        private final float[] mLoxyOri = new float[3];
+        private final android.hardware.SensorEventListener mLoxyTiltListener =
+                new android.hardware.SensorEventListener() {
+            @Override
+            public void onSensorChanged(android.hardware.SensorEvent e) {
+                android.hardware.SensorManager.getRotationMatrixFromVector(mLoxyRot, e.values);
+                android.hardware.SensorManager.getOrientation(mLoxyRot, mLoxyOri);
+                float pitch = mLoxyOri[1];
+                float roll = mLoxyOri[2];
+                if (Float.isNaN(mLoxyRefPitch)) {
+                    mLoxyRefPitch = pitch;
+                    mLoxyRefRoll = roll;
+                }
+                // The reference slowly follows the hand: any way of holding it is "centre".
+                mLoxyRefPitch += (pitch - mLoxyRefPitch) * 0.015f;
+                mLoxyRefRoll += (roll - mLoxyRefRoll) * 0.015f;
+                mLoxyTiltTarget[0] = clampUnit((roll - mLoxyRefRoll) / LOXY_TILT_MAX_ANGLE);
+                mLoxyTiltTarget[1] = clampUnit((pitch - mLoxyRefPitch) / LOXY_TILT_MAX_ANGLE);
+                if (mLoxyVisible && mLoxyFrame != null) {
+                    android.view.Choreographer.getInstance().removeFrameCallback(mLoxyTick);
+                    android.view.Choreographer.getInstance().postFrameCallback(mLoxyTick);
+                }
+            }
+
+            @Override
+            public void onAccuracyChanged(android.hardware.Sensor sensor, int accuracy) { }
+        };
+
+        private float clampUnit(float v) {
+            return Math.max(-1f, Math.min(1f, v));
+        }
+
+        private boolean loxyTiltOn() {
+            Context c = getDisplayContext();
+            if (c == null) return false;
+            return android.provider.Settings.Secure.getIntForUser(c.getContentResolver(),
+                    LOXY_TILT_KEY, 1, mUserTracker.getUserId()) != 0;
+        }
+
+        /** Something animates the still wallpaper: weather and / or tilt. */
+        private boolean loxyAnimated() {
+            return com.loxy.common.LoxyWeatherLayer.isActive(loxyEffect()) || loxyTiltOn();
+        }
+
+        private void loxyTiltListen(boolean on) {
+            if (on == mLoxyTiltListening) return;
+            if (mLoxySensors == null) {
+                Context c = getDisplayContext();
+                if (c == null) return;
+                mLoxySensors = c.getSystemService(android.hardware.SensorManager.class);
+                if (mLoxySensors == null) return;
+            }
+            android.hardware.Sensor rv = mLoxySensors.getDefaultSensor(
+                    android.hardware.Sensor.TYPE_GAME_ROTATION_VECTOR);
+            if (rv == null) return;
+            if (on) {
+                mLoxyRefPitch = Float.NaN;
+                mLoxyTiltListening = mLoxySensors.registerListener(mLoxyTiltListener, rv,
+                        android.hardware.SensorManager.SENSOR_DELAY_GAME, mLoxyMain);
+            } else {
+                mLoxySensors.unregisterListener(mLoxyTiltListener);
+                mLoxyTiltListening = false;
+                mLoxyTiltTarget[0] = mLoxyTiltTarget[1] = 0f;
+            }
+        }
+
+        /** Advances the slide springs; true while they still move. */
+        private boolean loxyTiltStep(float dt) {
+            boolean moving = false;
+            float c = 2f * LOXY_TILT_DAMPING * (float) Math.sqrt(LOXY_TILT_STIFFNESS);
+            for (int i = 0; i < 2; i++) {
+                float a = LOXY_TILT_STIFFNESS * (mLoxyTiltTarget[i] - mLoxyTiltPos[i])
+                        - c * mLoxyTiltVel[i];
+                mLoxyTiltVel[i] += a * dt;
+                mLoxyTiltPos[i] += mLoxyTiltVel[i] * dt;
+                if (Math.abs(mLoxyTiltVel[i]) > 0.002f
+                        || Math.abs(mLoxyTiltTarget[i] - mLoxyTiltPos[i]) > 0.002f) {
+                    moving = true;
+                }
+            }
+            return moving;
+        }
+
         private String loxyEffect() {
             Context c = getDisplayContext();
             if (c == null) return com.loxy.common.LoxyWeatherLayer.NONE;
@@ -252,7 +357,7 @@ public class ImageWallpaper extends WallpaperService {
             mLoxyObserver = new android.database.ContentObserver(mLoxyMain) {
                 @Override
                 public void onChange(boolean selfChange) {
-                    if (com.loxy.common.LoxyWeatherLayer.isActive(loxyEffect())) {
+                    if (loxyAnimated()) {
                         loxyUpdateLoop();
                     } else {
                         loxyStop(false);
@@ -262,12 +367,15 @@ public class ImageWallpaper extends WallpaperService {
             c.getContentResolver().registerContentObserver(
                     android.provider.Settings.Secure.getUriFor(
                             com.loxy.common.LoxyWeatherLayer.KEY), false, mLoxyObserver);
+            c.getContentResolver().registerContentObserver(
+                    android.provider.Settings.Secure.getUriFor(LOXY_TILT_KEY), false,
+                    mLoxyObserver);
         }
 
         /** Called with mSurfaceLock held, right after the picture was drawn. */
         private void loxyCaptureFrame(Bitmap bitmap, Rect dest) {
             mLoxyLoading = false;
-            if (!com.loxy.common.LoxyWeatherLayer.isActive(loxyEffect())) return;
+            if (!loxyAnimated()) return;
             if (bitmap == null || bitmap.isRecycled() || dest.isEmpty()) return;
             try {
                 Context c = getDisplayContext();
@@ -293,7 +401,10 @@ public class ImageWallpaper extends WallpaperService {
 
         private void loxyUpdateLoop() {
             String effect = loxyEffect();
-            if (!mLoxyVisible || !com.loxy.common.LoxyWeatherLayer.isActive(effect)) {
+            boolean weather = com.loxy.common.LoxyWeatherLayer.isActive(effect);
+            boolean tilt = loxyTiltOn();
+            loxyTiltListen(mLoxyVisible && tilt);
+            if (!mLoxyVisible || (!weather && !tilt)) {
                 android.view.Choreographer.getInstance().removeFrameCallback(mLoxyTick);
                 return;
             }
@@ -318,6 +429,7 @@ public class ImageWallpaper extends WallpaperService {
 
         private void loxyDoFrame(long now) {
             if (!mLoxyVisible || mLoxyFrame == null || mLoxyWeather == null) return;
+            boolean weather = com.loxy.common.LoxyWeatherLayer.isActive(loxyEffect());
             float dt = mLoxyLastFrame == 0 ? 1f / 60f
                     : Math.min(1f / 30f, (now - mLoxyLastFrame) / 1e9f);
             mLoxyLastFrame = now;
@@ -328,9 +440,28 @@ public class ImageWallpaper extends WallpaperService {
                 try {
                     canvas = surface.lockHardwareCanvas();
                     Rect dest = mSurfaceHolder.getSurfaceFrame();
+                    boolean tilt = mLoxyTiltListening;
+                    boolean moving = tilt && loxyTiltStep(dt);
+                    int save = canvas.save();
+                    if (tilt) {
+                        // Zoomed around the centre, shifted by the tilt within the zoom margin.
+                        float rangeX = dest.width() * (LOXY_TILT_ZOOM - 1f) / 2f;
+                        float rangeY = dest.height() * (LOXY_TILT_ZOOM - 1f) / 2f;
+                        canvas.translate(mLoxyTiltPos[0] * rangeX, mLoxyTiltPos[1] * rangeY);
+                        canvas.scale(LOXY_TILT_ZOOM, LOXY_TILT_ZOOM, dest.exactCenterX(),
+                                dest.exactCenterY());
+                    }
                     canvas.drawBitmap(mLoxyFrame, null, dest, null);
-                    mLoxyWeather.setSize(dest.width(), dest.height());
-                    mLoxyWeather.draw(canvas, dt);
+                    canvas.restoreToCount(save);
+                    if (weather) {
+                        mLoxyWeather.setSize(dest.width(), dest.height());
+                        mLoxyWeather.draw(canvas, dt);
+                    }
+                    if (!weather && !moving) {
+                        // At rest: no frames until the next sensor change.
+                        mLoxyLastFrame = 0;
+                        return;
+                    }
                 } catch (RuntimeException e) {
                     Log.w(TAG, "Loxy weather frame failed", e);
                     return;
@@ -344,6 +475,7 @@ public class ImageWallpaper extends WallpaperService {
         /** Stops the weather; {@code destroying} = the engine goes away, else redraw still. */
         private void loxyStop(boolean destroying) {
             android.view.Choreographer.getInstance().removeFrameCallback(mLoxyTick);
+            loxyTiltListen(false);
             if (destroying && mLoxyObserver != null) {
                 Context c = getDisplayContext();
                 if (c != null) c.getContentResolver().unregisterContentObserver(mLoxyObserver);
