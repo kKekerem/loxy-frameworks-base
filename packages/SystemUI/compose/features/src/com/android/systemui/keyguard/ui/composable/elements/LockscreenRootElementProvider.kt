@@ -19,6 +19,8 @@ package com.android.systemui.keyguard.ui.composable.elements
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.HorizontalAlignmentLine
@@ -109,8 +111,13 @@ constructor(
                         },
                     )
 
-                with(scopeFactory.create(contentScope, innerContext)) {
-                    LockscreenSceneLayout(viewModel.isUdfpsSupported)
+                // Loxy: the lock screen / AOD canvas behind the scene layout (dates, LED
+                // matrices, battery, shortcuts at the user's grid cells).
+                Box(Modifier.fillMaxSize()) {
+                    com.android.systemui.loxy.lockscreen.LoxyCanvasLayer()
+                    with(scopeFactory.create(contentScope, innerContext)) {
+                        LockscreenSceneLayout(viewModel.isUdfpsSupported)
+                    }
                 }
             }
         }
