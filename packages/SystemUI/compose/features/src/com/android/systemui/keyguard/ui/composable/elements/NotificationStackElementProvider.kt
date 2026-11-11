@@ -92,16 +92,22 @@ constructor(
         sceneContainerLayoutState: SceneTransitionLayoutState,
         modifier: Modifier = Modifier,
     ) {
-        ConstrainedNotificationStack(
-            stackScrollView = stackScrollView.get(),
-            // Notifications need the layout state of the parent STL, and not the Nested STL to
-            // query Scene and Overlay transition states, to figure out which instance of the
-            // placeholders should be used during a Shared Element transition. This approach works,
-            // because the Nested STL doesn't do Shared element transitions on this element.
-            sceneContainerLayoutState = sceneContainerLayoutState,
-            viewModel =
-                rememberViewModel("Notifications") { viewModelFactory.create(Scenes.Lockscreen) },
-            modifier = modifier.fillMaxSize(),
-        )
+        // Loxy: inside the frame of the scene layout, the user's notification area (editor).
+        com.android.systemui.loxy.lockscreen.LoxyNotificationArea(modifier) {
+            ConstrainedNotificationStack(
+                stackScrollView = stackScrollView.get(),
+                // Notifications need the layout state of the parent STL, and not the Nested STL
+                // to query Scene and Overlay transition states, to figure out which instance of
+                // the placeholders should be used during a Shared Element transition. This
+                // approach works, because the Nested STL doesn't do Shared element transitions
+                // on this element.
+                sceneContainerLayoutState = sceneContainerLayoutState,
+                viewModel =
+                    rememberViewModel("Notifications") {
+                        viewModelFactory.create(Scenes.Lockscreen)
+                    },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
     }
 }
