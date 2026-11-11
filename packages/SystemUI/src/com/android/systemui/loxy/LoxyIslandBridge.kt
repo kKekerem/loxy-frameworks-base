@@ -104,6 +104,25 @@ object LoxyIslandBridge {
         if (!islandVisible()) return
         val stream = intent.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", -1)
         if (stream < 0) return
+        sendVolume(context, stream)
+    }
+
+    /**
+     * The volume UI was asked for while the panel lives in the notch: send the level of the
+     * stream the keys change (media while something plays, the ringer otherwise). The volume
+     * broadcast alone did not reach the island on begonia (11 Nov).
+     */
+    @JvmStatic
+    fun pingVolume() {
+        val ctx = appContext ?: return
+        if (!islandVisible()) return
+        val am = ctx.getSystemService(AudioManager::class.java) ?: return
+        val stream = if (am.isMusicActive) AudioManager.STREAM_MUSIC else AudioManager.STREAM_RING
+        // The show request comes with the key press; the new level is set right after.
+        handler.postDelayed({ sendVolume(ctx, stream) }, 40L)
+    }
+
+    private fun sendVolume(context: Context, stream: Int) {
         val am = context.getSystemService(AudioManager::class.java) ?: return
         try {
             val max = am.getStreamMaxVolume(stream).coerceAtLeast(1)
