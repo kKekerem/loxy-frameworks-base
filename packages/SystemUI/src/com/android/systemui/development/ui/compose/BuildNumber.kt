@@ -57,7 +57,8 @@ fun BuildNumber(
     modifier: Modifier,
     textColor: Color = MaterialTheme.colorScheme.onSurface,
 ) {
-    val buildNumber = viewModel.buildNumber
+    // Loxy (constitution Madde 54): no version or build strings on any UI surface.
+    val buildNumber = if (LOXY_HIDE_BUILD_NUMBER) null else viewModel.buildNumber
 
     if (buildNumber != null) {
         val haptics = LocalHapticFeedback.current
@@ -97,3 +98,6 @@ fun BuildNumber(
         Spacer(modifier)
     }
 }
+
+/** Loxy: the quick settings footer shows no build number (Madde 54). */
+private const val LOXY_HIDE_BUILD_NUMBER = true
