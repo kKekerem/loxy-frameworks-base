@@ -39,6 +39,11 @@ constructor(
 ) : CoreStartable {
 
     override fun start() {
+        // Loxy: Loxy ships userdebug builds; this debug toast ("False touch rejected") showed on
+        // the user's lock screen at every rejected touch (11 Nov). Never shown.
+        if (true) {
+            return
+        }
         if (!Build.IS_USERDEBUG && !Build.IS_ENG) {
             return
         }

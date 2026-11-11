@@ -365,8 +365,8 @@ public class ThemeOverlayHelper {
             int light = p.second.getArgb(lightColorScheme.getMaterialScheme());
             int dark = p.second.getArgb(darkColorScheme.getMaterialScheme());
             if (p.first.startsWith("surface_effect")) {
-                light = loxyEffect(p.first, light, false);
-                dark = loxyEffect(p.first, dark, true);
+                light = loxyEffect(p.first, light, false, lightColorScheme.getAccent1().getAtTone(500f));
+                dark = loxyEffect(p.first, dark, true, darkColorScheme.getAccent1().getAtTone(500f));
             } else if (extraDark) {
                 dark = loxyExtraDark(p.first, dark);
             }
@@ -387,11 +387,19 @@ public class ThemeOverlayHelper {
      */
     @VisibleForTesting(visibility = VisibleForTesting.Visibility.PACKAGE)
     static int loxyEffect(String name, int argb, boolean dark) {
+        return loxyEffect(name, argb, dark, 0);
+    }
+
+    /**
+     * {@code accent}: the classic Android 17 accent (accent1 tone 500). User, 11 Nov: the
+     * shade and the app drawer get a very light (~5 %) wash of it over the neutral veil.
+     */
+    static int loxyEffect(String name, int argb, boolean dark, int accent) {
         switch (name) {
             case "surface_effect_0":
-                return dark ? 0x33000000 : 0x33FFFFFF;
+                return loxyWash(dark ? 0x33000000 : 0x33FFFFFF, accent, 0.05f);
             case "surface_effect_0_fallback":
-                return dark ? LOXY_EFFECT_FALLBACK_DARK : 0x8CFFFFFF;
+                return loxyWash(dark ? LOXY_EFFECT_FALLBACK_DARK : 0x8CFFFFFF, accent, 0.05f);
             case "surface_effect_1":
                 // Glass cards and lock screen shortcuts over the blur: a clear white veil, never
                 // dark glass (user, 11 Nov: "there is no such thing as black glass").
@@ -403,6 +411,24 @@ public class ThemeOverlayHelper {
                 return (a << 24) | (y << 16) | (y << 8) | y;
             }
         }
+    }
+
+    /**
+     * {@code base} with {@code accent} laid over it at {@code amount} (source over), as one
+     * translucent colour. No accent: {@code base}.
+     */
+    static int loxyWash(int base, int accent, float amount) {
+        if (accent == 0 || amount <= 0f) return base;
+        float ba = ((base >>> 24) & 0xFF) / 255f;
+        float a = amount + ba * (1f - amount);
+        int[] out = new int[3];
+        for (int i = 0; i < 3; i++) {
+            int shift = 16 - 8 * i;
+            float bc = (base >> shift) & 0xFF;
+            float ac = (accent >> shift) & 0xFF;
+            out[i] = Math.round(Math.min(255f, (ac * amount + bc * ba * (1f - amount)) / a));
+        }
+        return (Math.round(a * 255f) << 24) | (out[0] << 16) | (out[1] << 8) | out[2];
     }
 
     /**

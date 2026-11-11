@@ -561,6 +561,15 @@ public class NotificationBackgroundView extends View implements Dumpable,
     }
 
     private void updateBackgroundRadii() {
+        // Loxy (11 Nov): the backdrop blur is drawn by SurfaceFlinger and is not clipped by the
+        // row outline, so it needs the radii even when the row clips to its outline
+        // (config_clipNotificationsToOutline); without them a square blurred rectangle showed
+        // around every rounded card.
+        if (mBackgroundBlurDrawable != null) {
+            mBackgroundBlurDrawable.setCornerRadius(mCornerRadii[0], mCornerRadii[1],
+                    mCornerRadii[2], mCornerRadii[3], mCornerRadii[4], mCornerRadii[5],
+                    mCornerRadii[6], mCornerRadii[7]);
+        }
         if (mDontModifyCorners) {
             return;
         }
@@ -571,11 +580,6 @@ public class NotificationBackgroundView extends View implements Dumpable,
                 gradientDrawable.setCornerRadii(mCornerRadii);
             }
             updateFocusOverlayRadii(layerDrawable);
-        }
-        if (mBackgroundBlurDrawable != null) {
-            mBackgroundBlurDrawable.setCornerRadius(mCornerRadii[0], mCornerRadii[1],
-                    mCornerRadii[2], mCornerRadii[3], mCornerRadii[4], mCornerRadii[5],
-                    mCornerRadii[6], mCornerRadii[7]);
         }
     }
 
