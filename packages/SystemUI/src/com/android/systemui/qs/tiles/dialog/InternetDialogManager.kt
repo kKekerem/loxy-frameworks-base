@@ -28,7 +28,6 @@ import com.android.systemui.animation.TransitionAnimator
 import com.android.systemui.coroutines.newTracingContext
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Background
-import com.android.systemui.qs.flags.QsDetailedView
 import com.android.systemui.res.R
 import com.android.systemui.retail.domain.interactor.RetailModeInteractor
 import com.android.systemui.shade.domain.interactor.ShadeDialogContextInteractor
@@ -103,11 +102,10 @@ constructor(
         canConfigWifi: Boolean,
         expandable: Expandable?,
     ) {
-        if (shadeModeInteractor.isDualShade && !retailModeInteractor.isInRetailMode) {
-            // If `QsDetailedView` is enabled, it should show the details view.
-            // Will still show the dialog if it's not dual shade mode, or it's in retail mode.
-            QsDetailedView.assertInLegacyMode()
-        }
+        // Loxy: with the dual shade and QsDetailedView, a tile without a details view (the
+        // Wi-Fi tile of the split internet tiles) still ends up here. The upstream
+        // QsDetailedView.assertInLegacyMode() crashed SystemUI on every Wi-Fi tile tap
+        // (dropbox, 11 Nov); the dialog is shown instead.
         if (dialog != null) {
             if (DEBUG) {
                 Log.d(TAG, "InternetDialog is showing, do not create it twice.")
