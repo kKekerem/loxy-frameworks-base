@@ -33,11 +33,9 @@
         android:layout_height="match_parent"
         android:duplicateParentState="true"/>
 
-    <com.android.systemui.statusbar.notification.row.NotificationBackgroundView
-        android:id="@+id/backgroundDimmed"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:duplicateParentState="true"/>
+    <!-- Loxy (12 Nov): AOSP's unused second background (backgroundDimmed) is gone. Nothing set
+         its radius or height, so the Loxy glass drew a square backdrop blur and a square 1px
+         rim around every lock screen notification (LOXY_YAPILACAKLAR_1111.md, item 55). -->
 
     <com.android.systemui.statusbar.notification.row.NotificationContentView
         android:id="@+id/expanded"
