@@ -302,7 +302,6 @@ object LoxyQsPanel {
     ) {
         TileListener(tiles, listening)
         val colors = rememberLoxyColors()
-        val alpha = rememberLoxyFillAlpha(LoxyMaterial.BUTTON)
         val shape = remember { LoxySquircleShape(LoxyDesign.RADIUS_L.dp) }
         Column(
             verticalArrangement = spacedBy(6.dp),
@@ -310,7 +309,7 @@ object LoxyQsPanel {
                 modifier
                     .fillMaxWidth()
                     .clip(shape)
-                    .background(colors.card.copy(alpha = alpha))
+                    .background(colors.glass)
                     .padding(horizontal = 12.dp, vertical = 10.dp),
         ) {
             tiles.chunked(2).forEach { row ->
@@ -330,7 +329,7 @@ object LoxyQsPanel {
         val unavailable = state.state == Tile.STATE_UNAVAILABLE
         val circle by
             animateColorAsState(
-                if (active) colors.accent else colors.cardPressed,
+                if (active) colors.accent else colors.glassPressed,
                 loxySpring(),
                 label = "LoxyConnectivityCircle",
             )

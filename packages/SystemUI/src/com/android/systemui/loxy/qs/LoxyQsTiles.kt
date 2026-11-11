@@ -100,8 +100,8 @@ object LoxyQsTiles {
     @Composable
     fun tileColors(stock: TileColors, visualState: Int, dualTarget: Boolean): TileColors {
         val c = rememberLoxyColors()
-        val alpha = rememberLoxyFillAlpha(LoxyMaterial.BUTTON)
-        val card = c.card.copy(alpha = alpha)
+        // Glass tiles on the transparent panel (11 Nov); the accent only marks "on".
+        val card = c.glass
         return when (visualState) {
             Tile.STATE_ACTIVE ->
                 if (dualTarget) {
@@ -124,7 +124,7 @@ object LoxyQsTiles {
             Tile.STATE_INACTIVE ->
                 TileColors(
                     background = card,
-                    iconBackground = if (dualTarget) c.cardPressed else Color.Transparent,
+                    iconBackground = if (dualTarget) c.glassPressed else Color.Transparent,
                     label = c.text1,
                     secondaryLabel = c.text2,
                     icon = c.text1,

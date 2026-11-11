@@ -375,23 +375,23 @@ public class ThemeOverlayHelper {
         }
     }
 
-    /** Opaque stand-in of the dark blur surface (no blur on the device), see loxyEffect. */
-    private static final int LOXY_EFFECT_FALLBACK_DARK = 0xFF0A0A0A;
+    /** Stand-in of the dark blur surface when blur is off (battery saver), see loxyEffect. */
+    private static final int LOXY_EFFECT_FALLBACK_DARK = 0x8C000000;
 
     /**
-     * Loxy three colours (user decision 10 Nov): the blur surfaces of the shade, quick settings
-     * and the launcher's app drawer (surface_effect_N). AOSP takes 0, 2, 3 and the fallback from
-     * the accent palette, so with the blue accent those panels were a solid deep blue (user, 11
-     * Nov). Loxy: black (white) glass at the same opacity, an opaque near-black (near-white)
-     * fallback where the device cannot blur, the other effects without chroma.
+     * The blur surfaces of the shade, quick settings and the launcher's app drawer
+     * (surface_effect_N). AOSP takes 0, 2, 3 and the fallback from the accent palette, so with
+     * the blue accent those panels were a solid deep blue. User, 11 Nov: these panels are always
+     * transparent, no accent and no black: a light neutral veil over the blurred wallpaper, a
+     * translucent one when blur is off, the other effects without chroma.
      */
     @VisibleForTesting(visibility = VisibleForTesting.Visibility.PACKAGE)
     static int loxyEffect(String name, int argb, boolean dark) {
         switch (name) {
             case "surface_effect_0":
-                return (argb & 0xFF000000) | (dark ? 0x000000 : 0xFFFFFF);
+                return dark ? 0x33000000 : 0x33FFFFFF;
             case "surface_effect_0_fallback":
-                return dark ? LOXY_EFFECT_FALLBACK_DARK : 0xFFF3F3F3;
+                return dark ? LOXY_EFFECT_FALLBACK_DARK : 0x8CFFFFFF;
             default: {
                 int a = (argb >>> 24) & 0xFF;
                 int y = Math.round(0.2126f * ((argb >> 16) & 0xFF)

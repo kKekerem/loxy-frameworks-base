@@ -149,6 +149,9 @@ data class LoxyColors(
     val switchOff: Color,
     val text1: Color,
     val text2: Color,
+    /** Clear glass over the blurred wallpaper (quick settings tiles); never the accent. */
+    val glass: Color = Color.Transparent,
+    val glassPressed: Color = Color.Transparent,
 )
 
 fun loxyColorsOf(context: Context): LoxyColors {
@@ -161,7 +164,20 @@ fun loxyColorsOf(context: Context): LoxyColors {
         switchOff = Color(LoxyTheme.switchOff(context)),
         text1 = Color(LoxyTheme.textPrimary(context)),
         text2 = Color(LoxyTheme.textSecondary(context)),
+        glass = loxyGlass(context, pressed = false),
+        glassPressed = loxyGlass(context, pressed = true),
     )
+}
+
+/**
+ * Glass fill of the quick settings tiles (user, 11 Nov: the panels are always transparent, no
+ * black and no accent): a veil of the text colour, white on the dark theme, black on the light.
+ */
+private fun loxyGlass(context: Context, pressed: Boolean): Color {
+    val text = Color(LoxyTheme.textPrimary(context))
+    val dark = text.red + text.green + text.blue > 1.5f
+    val a = if (dark) (if (pressed) 0.24f else 0.14f) else (if (pressed) 0.13f else 0.07f)
+    return text.copy(alpha = a)
 }
 
 /** LTD colours; recomposes when the theme, Monet overlay, accent or extra-dark flag change. */
