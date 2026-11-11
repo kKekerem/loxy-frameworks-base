@@ -16,18 +16,32 @@
 
 package com.android.systemui.loxy.lockscreen
 
+import android.graphics.Rect
+import android.graphics.RectF
+import android.view.View
+import android.view.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.android.systemui.loxy.rememberLoxyString
 import com.android.systemui.plugins.ActivityStarter
+import com.loxy.common.LoxyCanvasLayout
+import com.loxy.common.LoxyCanvasRenderer
 import com.loxy.common.LoxyDesign
 import com.loxy.common.LoxyKeys
+import kotlin.math.roundToInt
 
 /**
  * The lock screen widgets ([LoxyKeys.LOCK_WIDGETS], Settings > Kilit ekranı widget'ları) on the
@@ -47,4 +61,66 @@ fun LoxyLockWidgetsArea(activityStarter: ActivityStarter, modifier: Modifier = M
         modifier =
             modifier.fillMaxWidth().padding(horizontal = LoxyDesign.PAGE_MARGIN.dp, vertical = 8.dp),
     )
+}
+
+/**
+ * The lock / AOD editor's widgets at their own cells of the lock canvas
+ * (LOXY_KILIT_AOD_DUZENLEYICI.md, [LoxyCanvasWidgets]). The area is the screen between the
+ * status bar and the navigation bar, as for the rest of the canvas ([LoxyCanvasView]). Placed
+ * above the lock screen layout: each widget takes touches only inside its own frame. The
+ * frames stay composed while dozing (only hidden) so a view is never re-parented.
+ */
+@Composable
+fun LoxyCanvasWidgetsArea(activityStarter: ActivityStarter, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val controller = remember(context) { LoxyCanvasWidgetController(context, activityStarter) }
+    DisposableEffect(controller) {
+        controller.start()
+        onDispose { controller.stop() }
+    }
+    val shown = controller.shown.value
+    if (shown.isEmpty()) return
+    val awake = controller.awake.value
+    val view = LocalView.current
+    val area = remember { Rect() }
+    val cell = remember { RectF() }
+    Layout(
+        content = {
+            for (s in shown) {
+                key(s.frame) {
+                    AndroidView(
+                        factory = { s.frame },
+                        update = { frame ->
+                            frame.alpha = s.item.element.alpha
+                            frame.visibility = if (awake) View.VISIBLE else View.INVISIBLE
+                        },
+                    )
+                }
+            }
+        },
+        modifier = modifier.fillMaxSize(),
+    ) { measurables, constraints ->
+        val width = constraints.maxWidth
+        val height = constraints.maxHeight
+        val insets = view.rootWindowInsets?.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars())
+        area.set(0, insets?.top ?: 0, width, height - (insets?.bottom ?: 0))
+        val rects =
+            shown.map { s ->
+                LoxyCanvasRenderer.cellRect(s.item.element, area, LoxyCanvasLayout.LOCK, cell)
+                Rect(
+                    cell.left.roundToInt(),
+                    cell.top.roundToInt(),
+                    cell.right.roundToInt(),
+                    cell.bottom.roundToInt(),
+                )
+            }
+        val placeables =
+            measurables.mapIndexed { i, m ->
+                val r = rects[i]
+                m.measure(Constraints.fixed(r.width().coerceAtLeast(0), r.height().coerceAtLeast(0)))
+            }
+        layout(width, height) {
+            placeables.forEachIndexed { i, p -> p.place(rects[i].left, rects[i].top) }
+        }
+    }
 }

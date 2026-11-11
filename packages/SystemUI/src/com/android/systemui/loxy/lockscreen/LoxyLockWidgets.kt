@@ -24,13 +24,18 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.database.ContentObserver
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
 import android.util.Log
 import android.util.SizeF
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.RemoteViews
+import androidx.compose.runtime.mutableStateOf
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.constraintlayout.widget.ConstraintSet
 import com.android.systemui.keyguard.domain.interactor.KeyguardBlueprintInteractor
@@ -42,11 +47,14 @@ import com.android.systemui.loxy.LoxyTheme
 import com.android.systemui.plugins.ActivityStarter
 import com.android.systemui.res.R
 import com.android.systemui.shade.ShadeDisplayAware
+import com.loxy.common.LoxyCanvasLayout
+import com.loxy.common.LoxyCanvasStore
 import com.loxy.common.LoxyDesign
 import com.loxy.common.LoxyKeys
 import com.loxy.common.LoxyMaterial
 import com.loxy.common.LoxySprings
 import dagger.Lazy
+import java.util.concurrent.Executors
 import javax.inject.Inject
 import org.json.JSONArray
 import org.json.JSONException
@@ -111,9 +119,17 @@ object LoxyLockWidgets {
         }
     }
 
+    /**
+     * The entries to show. Empty while the lock / AOD editor's document has widget elements:
+     * those are shown at their own cells ([LoxyCanvasWidgetsArea]), never twice.
+     */
     @JvmStatic
     fun current(context: Context): List<Entry> =
-        parse(LoxyPrefs.getString(context, LoxyKeys.LOCK_WIDGETS, ""))
+        if (LoxyCanvasWidgets.docHasWidgets.value) {
+            emptyList()
+        } else {
+            parse(LoxyPrefs.getString(context, LoxyKeys.LOCK_WIDGETS, ""))
+        }
 
     /**
      * Returns (entry, appWidgetId) for every entry that could be bound; allocates and binds new
@@ -122,10 +138,6 @@ object LoxyLockWidgets {
      */
     @JvmStatic
     fun bindAll(context: Context, host: AppWidgetHost, entries: List<Entry>): List<Pair<Entry, Int>> {
-        val prefs =
-            context.createDeviceProtectedStorageContext()
-                .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val manager = AppWidgetManager.getInstance(context) ?: return emptyList()
         val wanted = LinkedHashMap<String, Entry>()
         val seen = HashMap<String, Int>()
         for (e in entries) {
@@ -134,6 +146,28 @@ object LoxyLockWidgets {
             seen[flat] = n + 1
             wanted["$flat#$n"] = e
         }
+        val ids = bindKeyed(context, host, PREFS, wanted.mapValues { it.value.provider })
+        return wanted.mapNotNull { (key, entry) -> ids[key]?.let { entry to it } }
+    }
+
+    /**
+     * Binds one widget id per key of [wanted] (key -> provider) on [host]: keeps the ids whose
+     * provider still matches, allocates and binds new ones, deletes the ids of keys that are
+     * gone and the host's orphan ids. Returns key -> id for the ones that could be bound, in
+     * the order of [wanted]. The ids live in device-protected storage ([prefsName]) so the
+     * mapping is readable before the first unlock.
+     */
+    @JvmStatic
+    fun bindKeyed(
+        context: Context,
+        host: AppWidgetHost,
+        prefsName: String,
+        wanted: Map<String, ComponentName>,
+    ): Map<String, Int> {
+        val prefs =
+            context.createDeviceProtectedStorageContext()
+                .getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+        val manager = AppWidgetManager.getInstance(context) ?: return emptyMap()
         val editor = prefs.edit()
         // Delete ids of widgets that were removed from the layout.
         for ((key, value) in prefs.all) {
@@ -142,10 +176,10 @@ object LoxyLockWidgets {
                 editor.remove(key)
             }
         }
-        val result = ArrayList<Pair<Entry, Int>>()
-        for ((key, entry) in wanted) {
+        val result = LinkedHashMap<String, Int>()
+        for ((key, provider) in wanted) {
             var id = prefs.getInt(key, -1)
-            if (id != -1 && manager.getAppWidgetInfo(id)?.provider != entry.provider) {
+            if (id != -1 && manager.getAppWidgetInfo(id)?.provider != provider) {
                 safeDelete(host, id)
                 id = -1
             }
@@ -153,9 +187,9 @@ object LoxyLockWidgets {
                 id = host.allocateAppWidgetId()
                 val ok =
                     try {
-                        manager.bindAppWidgetIdIfAllowed(id, entry.provider)
+                        manager.bindAppWidgetIdIfAllowed(id, provider)
                     } catch (e: RuntimeException) {
-                        Log.w(TAG, "Unable to bind ${entry.provider}", e)
+                        Log.w(TAG, "Unable to bind $provider", e)
                         false
                     }
                 if (!ok) {
@@ -165,11 +199,11 @@ object LoxyLockWidgets {
                 }
                 editor.putInt(key, id)
             }
-            result.add(entry to id)
+            result[key] = id
         }
         editor.apply()
         // Drop orphan ids of this host (e.g. after a crash between allocate and save).
-        val known = result.map { it.second }.toSet()
+        val known = result.values.toSet()
         try {
             host.appWidgetIds?.forEach { if (it !in known) safeDelete(host, it) }
         } catch (e: RuntimeException) {
@@ -184,6 +218,267 @@ object LoxyLockWidgets {
         } catch (e: RuntimeException) {
             Log.w(TAG, "Unable to delete widget $id", e)
         }
+    }
+}
+
+/**
+ * Widgets placed by the lock / AOD editor (LOXY_KILIT_AOD_DUZENLEYICI.md): the "widget"
+ * elements of the layout document's lock canvas, each at its own grid cells
+ * ([LoxyCanvasWidgetsArea]). Widgets are lock-only (the editor does not offer them on the AOD
+ * canvas). SystemUI hosts them with its own [AppWidgetHost] ([HOST_ID], separate from
+ * [LoxyLockWidgets.HOST_ID] so neither host cleans the other's ids); the ids are keyed by the
+ * element id. The editor stores only the provider: an id belongs to the host that allocated it.
+ */
+object LoxyCanvasWidgets {
+    /** "LOXC" */
+    const val HOST_ID = 0x4C4F5843
+    private const val PREFS = "loxy_canvas_widgets"
+
+    /** The document has widget elements on the lock canvas (the older grid then stays empty). */
+    @JvmField val docHasWidgets = mutableStateOf(false)
+
+    class Item(
+        val element: LoxyCanvasLayout.Element,
+        val provider: ComponentName,
+        /** props.background: "glass" (default) or "none". */
+        val glass: Boolean,
+    ) {
+        val key: String
+            get() = "canvas:${element.id}"
+    }
+
+    @JvmStatic
+    fun items(layout: LoxyCanvasLayout?): List<Item> {
+        if (layout == null) return emptyList()
+        val result = ArrayList<Item>()
+        for (e in layout.canvas(LoxyCanvasLayout.LOCK)) {
+            if (e.type != LoxyCanvasLayout.WIDGET || e.id.isNullOrEmpty()) continue
+            val provider =
+                ComponentName.unflattenFromString(e.props.optString("provider", "")) ?: continue
+            result.add(Item(e, provider, e.props.optString("background", "glass") != "none"))
+        }
+        return result
+    }
+
+    @JvmStatic
+    fun bindAll(context: Context, host: AppWidgetHost, items: List<Item>): Map<String, Int> =
+        LoxyLockWidgets.bindKeyed(
+            context,
+            host,
+            PREFS,
+            items.associateTo(LinkedHashMap()) { it.key to it.provider },
+        )
+}
+
+/**
+ * Keeps the editor's widget elements bound and their frames alive for
+ * [LoxyCanvasWidgetsArea]: reads the layout document (again when it changes and when the user
+ * unlocks), binds the widgets on its own host and builds one frame per element (glass backing
+ * or none). [awake] is false while dozing: the widgets belong to the lock canvas only.
+ */
+class LoxyCanvasWidgetController(
+    private val context: Context,
+    activityStarter: ActivityStarter,
+) {
+    class Shown(val item: LoxyCanvasWidgets.Item, val widgetId: Int, val frame: View)
+
+    val shown = mutableStateOf<List<Shown>>(emptyList())
+    val awake = mutableStateOf(true)
+
+    private val host = AppWidgetHost(context, LoxyCanvasWidgets.HOST_ID)
+    private val main = Handler(Looper.getMainLooper())
+    private var listening = false
+    private var started = false
+    private var generation = 0
+
+    private val observer =
+        object : ContentObserver(main) {
+            override fun onChange(selfChange: Boolean) = reload()
+        }
+
+    private val receiver =
+        object : BroadcastReceiver() {
+            override fun onReceive(c: Context, intent: Intent) {
+                if (intent.action == Intent.ACTION_USER_UNLOCKED) reload() else updateAwake()
+            }
+        }
+
+    init {
+        try {
+            host.setInteractionHandler(
+                RemoteViews.InteractionHandler { view, pendingIntent, response ->
+                    if (pendingIntent.isActivity) {
+                        activityStarter.startPendingIntentDismissingKeyguard(pendingIntent)
+                        true
+                    } else {
+                        RemoteViews.startPendingIntent(
+                            view,
+                            pendingIntent,
+                            response.getLaunchOptions(view),
+                        )
+                    }
+                }
+            )
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Default widget click handling", e)
+        }
+    }
+
+    fun start() {
+        if (started) return
+        started = true
+        try {
+            context.contentResolver.registerContentObserver(LoxyCanvasStore.URI, false, observer)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Unable to watch the layout document", e)
+        }
+        val filter =
+            IntentFilter().apply {
+                addAction(Intent.ACTION_USER_UNLOCKED)
+                addAction(Intent.ACTION_SCREEN_ON)
+                addAction(Intent.ACTION_SCREEN_OFF)
+            }
+        try {
+            context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Unable to watch the screen", e)
+        }
+        updateAwake()
+        reload()
+    }
+
+    fun stop() {
+        if (!started) return
+        started = false
+        generation++
+        try {
+            context.contentResolver.unregisterContentObserver(observer)
+        } catch (e: RuntimeException) {
+            // not registered
+        }
+        try {
+            context.unregisterReceiver(receiver)
+        } catch (e: RuntimeException) {
+            // not registered
+        }
+        if (listening) {
+            try {
+                host.stopListening()
+            } catch (e: RuntimeException) {
+                Log.w(TAG, "stopListening failed", e)
+            }
+            listening = false
+        }
+        shown.value = emptyList()
+    }
+
+    private fun updateAwake() {
+        val pm = context.getSystemService(PowerManager::class.java)
+        awake.value = pm == null || pm.isInteractive
+    }
+
+    private fun reload() {
+        val gen = ++generation
+        loader.execute {
+            val layout =
+                try {
+                    LoxyCanvasStore.read(context.contentResolver)
+                } catch (e: RuntimeException) {
+                    Log.w(TAG, "Layout document not available", e)
+                    null
+                }
+            val items = LoxyCanvasWidgets.items(layout)
+            main.post { if (gen == generation && started) apply(items) }
+        }
+    }
+
+    private fun apply(items: List<LoxyCanvasWidgets.Item>) {
+        LoxyCanvasWidgets.docHasWidgets.value = items.isNotEmpty()
+        if (items.isEmpty()) {
+            shown.value = emptyList()
+            return
+        }
+        if (!listening) {
+            try {
+                host.startListening()
+                listening = true
+            } catch (e: RuntimeException) {
+                // AppWidgetService is unavailable until the user is unlocked.
+                Log.w(TAG, "Widget host not ready", e)
+            }
+        }
+        val ids =
+            try {
+                LoxyCanvasWidgets.bindAll(context, host, items)
+            } catch (e: RuntimeException) {
+                Log.w(TAG, "Widgets not available yet", e)
+                emptyMap()
+            }
+        val manager = AppWidgetManager.getInstance(context)
+        val old = shown.value.associateBy { it.item.key }
+        val result = ArrayList<Shown>()
+        for (item in items) {
+            val id = ids[item.key] ?: continue
+            val prev = old[item.key]
+            if (prev != null && prev.widgetId == id && prev.item.glass == item.glass) {
+                result.add(Shown(item, id, prev.frame))
+                continue
+            }
+            try {
+                val info = manager?.getAppWidgetInfo(id) ?: continue
+                val hostView = host.createView(context, id, info)
+                result.add(Shown(item, id, frame(hostView, item.glass)))
+            } catch (e: RuntimeException) {
+                Log.w(TAG, "Unable to show widget ${item.provider}", e)
+            }
+        }
+        shown.value = result
+    }
+
+    private fun frame(hostView: AppWidgetHostView, glass: Boolean): View {
+        val frame =
+            object : FrameLayout(context) {
+                override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+                    super.onSizeChanged(w, h, oldw, oldh)
+                    if (w <= 0 || h <= 0) return
+                    val density = resources.displayMetrics.density
+                    try {
+                        hostView.updateAppWidgetSize(
+                            Bundle(),
+                            listOf(SizeF(w / density, h / density)),
+                        )
+                    } catch (e: RuntimeException) {
+                        Log.w(TAG, "Unable to size widget", e)
+                    }
+                }
+            }
+        if (glass) {
+            val fill =
+                com.android.internal.graphics.ColorUtils.setAlphaComponent(
+                    LoxyTheme.card(context),
+                    LoxyMaterials.fillAlpha(LoxyMaterial.LOCK_WIDGET),
+                )
+            frame.background =
+                LoxySquircleDrawable(
+                    fill,
+                    LoxyDesign.dp(context, LoxyDesign.RADIUS_L),
+                    specular = LoxyMaterials.wantsSpecularEdge(LoxyMaterial.LOCK_WIDGET),
+                )
+            frame.clipToOutline = true
+        }
+        frame.addView(
+            hostView,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
+        )
+        return frame
+    }
+
+    companion object {
+        private const val TAG = "LoxyCanvasWidgets"
+        private val loader = Executors.newSingleThreadExecutor()
     }
 }
 

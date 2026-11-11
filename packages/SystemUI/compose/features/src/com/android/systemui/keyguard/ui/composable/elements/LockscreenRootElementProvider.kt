@@ -69,6 +69,8 @@ constructor(
     private val viewModelFactory: LockscreenRootViewModel.Factory,
     private val aodBurnInViewModel: AodBurnInViewModel,
     private val keyguardClockViewModel: KeyguardClockViewModel,
+    // Loxy: the editor's lock screen widgets open their apps through the keyguard.
+    private val activityStarter: com.android.systemui.plugins.ActivityStarter,
 ) : LockscreenElementProvider {
     override val elements: List<LockscreenElement> by lazy { listOf(RootElement()) }
 
@@ -112,12 +114,14 @@ constructor(
                     )
 
                 // Loxy: the lock screen / AOD canvas behind the scene layout (dates, LED
-                // matrices, battery, shortcuts at the user's grid cells).
+                // matrices, battery, shortcuts at the user's grid cells); the editor's widgets
+                // above it, each taking touches only inside its own cells.
                 Box(Modifier.fillMaxSize()) {
                     com.android.systemui.loxy.lockscreen.LoxyCanvasLayer()
                     with(scopeFactory.create(contentScope, innerContext)) {
                         LockscreenSceneLayout(viewModel.isUdfpsSupported)
                     }
+                    com.android.systemui.loxy.lockscreen.LoxyCanvasWidgetsArea(activityStarter)
                 }
             }
         }
