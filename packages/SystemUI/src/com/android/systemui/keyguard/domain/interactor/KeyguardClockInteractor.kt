@@ -124,10 +124,16 @@ constructor(
         }
 
     val clockSize: StateFlow<ClockSize> =
-        selectedClockSize
-            .flatMapLatestConflated { selectedSize ->
+        combine(selectedClockSize, keyguardClockRepository.currentClockId) { size, id -> size to id }
+            .flatMapLatestConflated { (selectedSize, clockId) ->
                 if (selectedSize == ClockSizeSetting.SMALL) {
                     flowOf(ClockSize.SMALL)
+                } else if (clockId.startsWith("LOXY")) {
+                    // Loxy (user, 11 Nov): the Loxy faces stay large like iOS, notifications go
+                    // under them. Their settings (glass, position, height, LED matrix AOD, date
+                    // and charge lines) only exist on the large clock, and any notification
+                    // (USB debugging, a timer) switched to the small one, so no setting showed.
+                    flowOf(ClockSize.LARGE)
                 } else {
                     dynamicClockSize
                 }
