@@ -87,6 +87,40 @@ object LoxyMaterials {
         return ColorUtils.setAlphaComponent(color, a)
     }
 
+    /**
+     * Card colour of a glass [surface] (notification cards). AOSP hands a neutral card colour,
+     * true black with the Loxy dark theme, and the fill alpha alone made it black glass (user,
+     * 11 Nov: "there is no such thing as black glass"). A neutral card on GLASS / TRANSLUCENT
+     * becomes a clear veil over the blurred backdrop: a faint white on the dark theme, frosted
+     * white on the light one, both following the fill (glass tint) setting. Where the device
+     * cannot blur, an opaque acrylic grey, never black. Colourful (colorized) cards keep their
+     * colour with the surface fill.
+     */
+    @JvmStatic
+    fun glassCardColor(context: Context, surface: String, color: Int): Int {
+        val spec = LoxyPrefs.material(surface) ?: return color
+        if (spec.material != LoxyMaterial.GLASS && spec.material != LoxyMaterial.TRANSLUCENT) {
+            return applyFill(surface, color)
+        }
+        val hsl = FloatArray(3)
+        ColorUtils.colorToHSL(color, hsl)
+        if (hsl[1] > 0.15f && hsl[2] > 0.08f && hsl[2] < 0.92f) return applyFill(surface, color)
+        val night =
+            (context.resources.configuration.uiMode and
+                android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val blurs = spec.material == LoxyMaterial.GLASS && spec.needsBlur() && deviceSupportsBlur()
+        if (!blurs && spec.material == LoxyMaterial.GLASS) {
+            return if (night) 0xF02C2C2E.toInt() else 0xF0F2F2F7.toInt()
+        }
+        val a = spec.fillAlpha / 255f
+        return if (night) {
+            ColorUtils.setAlphaComponent(Color.WHITE, (a * 0.32f * 255).toInt().coerceIn(16, 90))
+        } else {
+            ColorUtils.setAlphaComponent(Color.WHITE, (a * 1.3f * 255).toInt().coerceIn(90, 220))
+        }
+    }
+
     /** True when an edge highlight (liquid glass) should be drawn for [surface]. */
     @JvmStatic
     fun wantsSpecularEdge(surface: String): Boolean {

@@ -639,7 +639,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
         if (tintColor == 0 || LoxyPrefs.material(LoxyMaterial.NOTIF_CARD) == null) {
             return tintColor;
         }
-        return LoxyMaterials.applyFill(LoxyMaterial.NOTIF_CARD, tintColor);
+        return LoxyMaterials.glassCardColor(getContext(), LoxyMaterial.NOTIF_CARD, tintColor);
     }
 
     @Override
