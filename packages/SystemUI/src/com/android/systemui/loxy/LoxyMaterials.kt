@@ -244,8 +244,9 @@ class LoxySquircleDrawable(
     override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
 
     override fun getOutline(outline: android.graphics.Outline) {
-        if (!path.isEmpty) {
-            outline.setPath(path)
+        // A rounded rect, not the superellipse: see LoxySquircle.addClipRect.
+        if (!rect.isEmpty) {
+            LoxySquircle.setOutline(outline, rect, radiusPx, LoxySquircle.CORNER_ALL)
         }
     }
 }

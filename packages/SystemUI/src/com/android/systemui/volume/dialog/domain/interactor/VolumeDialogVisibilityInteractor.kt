@@ -98,6 +98,14 @@ constructor(
             .mapNotNull { event ->
                 val visibilityModel = event.toVisibilityModel()
 
+                // Loxy: notch volume, the island shows the level; the panel opens on its tap.
+                if (
+                    visibilityModel is Visible &&
+                        com.android.systemui.loxy.volume.LoxyVolumeDialog.suppressedForNotch()
+                ) {
+                    return@mapNotNull null
+                }
+
                 // If volume slider in QS is not supposed to be shown, or if the event doesn't map
                 // to a Visible state, then we don't need to check for QS visibility.
                 if (!showVolumeSliderInQsShade || visibilityModel !is Visible) {

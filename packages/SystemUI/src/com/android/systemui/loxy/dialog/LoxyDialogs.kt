@@ -225,11 +225,10 @@ class LoxyDialogBackground(context: Context, fill: Int) : GradientDrawable() {
             super.getOutline(outline)
             return
         }
-        try {
-            outline.setPath(path)
-        } catch (e: RuntimeException) {
-            super.getOutline(outline)
-        }
+        // A rounded rect, not the superellipse: see LoxySquircle.addClipRect.
+        val radii = cornerRadii
+        val r = if (radii != null && radii.isNotEmpty()) radii.max() else cornerRadius
+        LoxySquircle.setOutline(outline, rect, r, LoxySquircle.CORNER_ALL)
     }
 }
 

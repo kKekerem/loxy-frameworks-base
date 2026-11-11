@@ -250,6 +250,8 @@ constructor(
     }
 
     private fun playPullHaptics(mappedTranslation: Float, canSwipedBeDismissed: Boolean) {
+        // Loxy (user, 11 Nov): swiping notifications away is silent, no buzz while pulling.
+        if (LOXY_SILENT_SWIPE) return
         val currentTime = systemClock.elapsedRealtime()
         if ((currentTime - lastVibrationTime) < VIBRATION_TIME_THRESHOLD) return
         lastVibrationTime = currentTime
@@ -272,7 +274,10 @@ constructor(
         )
     }
 
-    private fun playThresholdHaptics() = msdlPlayer.playToken(MSDLToken.SWIPE_THRESHOLD_INDICATOR)
+    private fun playThresholdHaptics() {
+        if (LOXY_SILENT_SWIPE) return
+        msdlPlayer.playToken(MSDLToken.SWIPE_THRESHOLD_INDICATOR)
+    }
 
     private fun snapNeighborsBack(velocity: Float? = null) {
         currentMagneticListeners.forEachIndexed { i, target ->
@@ -564,6 +569,9 @@ constructor(
         private const val STRONG_VIBRATION_SCALE = 0.4f
         // Exponent applied to a normalized translation to make the linear translation exponential
         private const val VIBRATION_SCALE_EXPONENT = 1.27f
+        // Loxy: no haptics when swiping notifications (pull and dismiss threshold).
+        private const val LOXY_SILENT_SWIPE = true
+
         // Exponent applied to a vibration scale to compensate for human vibration perception
         private const val VIBRATION_PERCEPTION_EXPONENT = 1 / 0.89f
         // How much time we wait (in milliseconds) before we play a new pulling vibration

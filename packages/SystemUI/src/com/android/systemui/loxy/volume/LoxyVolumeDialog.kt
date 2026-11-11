@@ -40,6 +40,10 @@ object LoxyVolumeDialog {
     private const val TAG = "LoxyVolumeDialog"
     const val POSITION_RIGHT = "right"
     const val POSITION_LEFT = "left"
+    /** The level shows in the island; a tap there opens this dialog on the left (11 Nov). */
+    const val POSITION_NOTCH = "notch"
+    /** How long after the island's tap a show request opens the panel in notch mode. */
+    private const val EXPAND_WINDOW_MS = 4000L
 
     @JvmStatic
     fun isLeft(context: Context): Boolean {
@@ -47,8 +51,22 @@ object LoxyVolumeDialog {
         freeFraction(context, LoxySysuiKeys.VOLUME_X)?.let {
             return it < 0.5f
         }
-        return LoxyPrefs.getString(context, LoxyKeys.VOLUME_POSITION, POSITION_RIGHT) ==
-            POSITION_LEFT
+        val position = LoxyPrefs.getString(context, LoxyKeys.VOLUME_POSITION, POSITION_NOTCH)
+        return position == POSITION_LEFT || position == POSITION_NOTCH
+    }
+
+    /**
+     * Notch mode with the island on screen: volume keys only change the level the island shows;
+     * the dialog opens when the island asked for it ([LoxyKeys.VOLUME_EXPAND]) moments ago.
+     */
+    @JvmStatic
+    fun suppressedForNotch(): Boolean {
+        if (LoxyPrefs.getString(LoxyKeys.VOLUME_POSITION, POSITION_NOTCH) != POSITION_NOTCH) {
+            return false
+        }
+        if (!LoxyPrefs.getBool(LoxySysuiKeys.ISLAND_VISIBLE, false)) return false
+        val asked = LoxyPrefs.getString(LoxyKeys.VOLUME_EXPAND, "0").toLongOrNull() ?: 0L
+        return System.currentTimeMillis() - asked > EXPAND_WINDOW_MS
     }
 
     /**

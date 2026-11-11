@@ -772,10 +772,28 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
     private int loxyArgb(String name, DynamicColor color, ColorScheme scheme, boolean dark) {
         DynamicScheme s = scheme.getMaterialScheme();
         int argb = color.getArgb(s);
+        if (name.startsWith("surface_effect")) return loxyEffect(name, argb, dark);
         TonalPalette palette = color.palette.apply(s);
         if (palette != s.neutralPalette && palette != s.neutralVariantPalette) return argb;
         int surface = loxySurface(name, dark, dark && mLoxyExtraDark);
         return surface != 0 ? surface : loxyGrey(argb);
+    }
+
+    /**
+     * The blur surfaces of the shade, quick settings and the launcher's app drawer
+     * (surface_effect_N). AOSP takes 0, 2 and 3 from the accent palette, so with the blue accent
+     * the panels were a solid-looking deep blue (user, 11 Nov). Loxy: black (white) glass at the
+     * same opacity; the others lose their chroma.
+     */
+    private static int loxyEffect(String name, int argb, boolean dark) {
+        switch (name) {
+            case "surface_effect_0":
+                return (argb & 0xFF000000) | (dark ? 0x000000 : 0xFFFFFF);
+            case "surface_effect_0_fallback":
+                return dark ? 0xFF0A0A0A : 0xFFF3F3F3;
+            default:
+                return loxyGrey(argb);
+        }
     }
 
     /** The same tone without chroma. */
