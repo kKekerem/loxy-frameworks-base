@@ -392,6 +392,10 @@ public class ThemeOverlayHelper {
                 return dark ? 0x33000000 : 0x33FFFFFF;
             case "surface_effect_0_fallback":
                 return dark ? LOXY_EFFECT_FALLBACK_DARK : 0x8CFFFFFF;
+            case "surface_effect_1":
+                // Glass cards and lock screen shortcuts over the blur: a clear white veil, never
+                // dark glass (user, 11 Nov: "there is no such thing as black glass").
+                return dark ? 0x26FFFFFF : 0x99FFFFFF;
             default: {
                 int a = (argb >>> 24) & 0xFF;
                 int y = Math.round(0.2126f * ((argb >> 16) & 0xFF)
