@@ -607,9 +607,14 @@
             </intent-filter>
         </receiver>
 
+        <!-- Loxy (12 Nov): the wallpaper runs in its own process. With the Loxy weather and
+             tilt it draws continuously; in SystemUI's process it shared the one RenderThread
+             and every wallpaper frame's buffer wait delayed the shade (shade "slow UI thread"
+             frames 207 with the animation, 25 without; perfetto shade_b13). -->
         <service android:name=".wallpapers.ImageWallpaper"
                 android:singleUser="true"
                 android:permission="android.permission.BIND_WALLPAPER"
+                android:process=":wallpaper"
                 android:exported="true" />
 
         <service android:name=".wallpapers.GradientColorWallpaper"
