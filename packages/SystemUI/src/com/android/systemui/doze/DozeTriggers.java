@@ -551,7 +551,12 @@ public class DozeTriggers implements DozeMachine.Part {
         mDozeSensors.onScreenState(state);
         final boolean lowPowerStateOrOff = state == Display.STATE_DOZE
                 || state == Display.STATE_DOZE_SUSPEND || state == Display.STATE_OFF;
-        mDozeSensors.setProxListening(mWantProxSensor && lowPowerStateOrOff);
+        // Loxy (12 Nov): this LCD has no doze display state; the AOD's DOZE_SUSPEND request
+        // ends up as STATE_ON (DozeLog: "Display state changed to ON" in DOZE_AOD). Without
+        // this the proximity sensor never listened in AOD, so the AOD never paused in a
+        // pocket or face down (user: "aod hiçbir zaman kapanmıyor").
+        final boolean aodAtFullPower = mInAod && state == Display.STATE_ON;
+        mDozeSensors.setProxListening(mWantProxSensor && (lowPowerStateOrOff || aodAtFullPower));
         mDozeSensors.setListeningWithPowerState(mWantSensors, mWantTouchScreenSensors,
                 mInAod, lowPowerStateOrOff);
 
