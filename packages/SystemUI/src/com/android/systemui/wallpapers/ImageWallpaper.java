@@ -242,6 +242,10 @@ public class ImageWallpaper extends WallpaperService {
         private static final String LOXY_TILT_KEY = "loxy_wall_tilt";
         /** Zoom over the screen so the edges never show while the picture slides. */
         private static final float LOXY_TILT_ZOOM = 1.07f;
+        /** Smallest tilt target change (in units of the full slide) that moves the picture. */
+        private static final float LOXY_TILT_DEAD_BAND = 0.012f;
+        /** Weather without tilt movement: one frame every other vsync (~30 fps). */
+        private static final long LOXY_WEATHER_FRAME_DELAY_MS = 16L;
         /** Tilt (rad) that moves the picture by its full range. */
         private static final float LOXY_TILT_MAX_ANGLE = 0.30f;
         /** Spring of the slide: Loxy baseline damping, a soft stiffness for a heavy picture. */
@@ -272,8 +276,17 @@ public class ImageWallpaper extends WallpaperService {
                 // The reference slowly follows the hand: any way of holding it is "centre".
                 mLoxyRefPitch += (pitch - mLoxyRefPitch) * 0.015f;
                 mLoxyRefRoll += (roll - mLoxyRefRoll) * 0.015f;
-                mLoxyTiltTarget[0] = clampUnit((roll - mLoxyRefRoll) / LOXY_TILT_MAX_ANGLE);
-                mLoxyTiltTarget[1] = clampUnit((pitch - mLoxyRefPitch) / LOXY_TILT_MAX_ANGLE);
+                float tx = clampUnit((roll - mLoxyRefRoll) / LOXY_TILT_MAX_ANGLE);
+                float ty = clampUnit((pitch - mLoxyRefPitch) / LOXY_TILT_MAX_ANGLE);
+                // Loxy (12 Nov): a dead band below ~half a pixel of slide. Sensor noise and the
+                // slow reference drift kept the spring moving, so the wallpaper redrew ~30 times
+                // a second on a still phone (perfetto, 12 Nov).
+                if (Math.abs(tx - mLoxyTiltTarget[0]) < LOXY_TILT_DEAD_BAND
+                        && Math.abs(ty - mLoxyTiltTarget[1]) < LOXY_TILT_DEAD_BAND) {
+                    return;
+                }
+                mLoxyTiltTarget[0] = tx;
+                mLoxyTiltTarget[1] = ty;
                 if (mLoxyVisible && mLoxyFrame != null) {
                     android.view.Choreographer.getInstance().removeFrameCallback(mLoxyTick);
                     android.view.Choreographer.getInstance().postFrameCallback(mLoxyTick);
@@ -380,7 +393,11 @@ public class ImageWallpaper extends WallpaperService {
             try {
                 Context c = getDisplayContext();
                 int dw = c.getResources().getDisplayMetrics().widthPixels;
-                float k = Math.min(1f, dw * 1.25f / dest.width());
+                int dh = c.getResources().getDisplayMetrics().heightPixels;
+                // At least the screen's height in pixels: the visible part keeps about its
+                // on-screen size (1.25 x the width alone stretched ~623 px over 1080).
+                float k = Math.min(1f, Math.max(dw * 1.25f / dest.width(),
+                        dh / (float) dest.height()));
                 int w = Math.max(1, Math.round(dest.width() * k));
                 int h = Math.max(1, Math.round(dest.height() * k));
                 Bitmap copy = Bitmap.createScaledBitmap(bitmap, w, h, true);
@@ -392,11 +409,38 @@ public class ImageWallpaper extends WallpaperService {
                 mLoxyWeather = new com.loxy.common.LoxyWeatherLayer(density);
                 mLoxyWeather.setSize(dest.width(), dest.height());
                 mLoxyWeather.setPicture(copy, dest);
+                if (dest.width() > copy.getWidth() * 1.05f) {
+                    // Loxy (12 Nov): animate on a surface of the copy's size. The picture-sized
+                    // surface (2341 x 3129 here) was redrawn up to 60 times a second and, being
+                    // scaled, composited on the GPU every frame: SystemUI's RenderThread waited
+                    // ~28 ms per frame for a buffer (perfetto, shade pull on the lock screen).
+                    final int sw = copy.getWidth();
+                    final int sh = copy.getHeight();
+                    mLoxyMain.post(() -> {
+                        if (mSurfaceHolder != null && loxyAnimated()) {
+                            mLoxyAnimatedSize = true;
+                            mSurfaceHolder.setFixedSize(sw, sh);
+                        }
+                    });
+                }
             } catch (RuntimeException | OutOfMemoryError e) {
                 Log.w(TAG, "Loxy weather: no frame copy", e);
                 mLoxyFrame = null;
             }
             mLoxyMain.post(this::loxyUpdateLoop);
+        }
+
+        /** The surface was shrunk for the animation (see loxyCaptureFrame). */
+        private boolean mLoxyAnimatedSize;
+
+        /** Back to the picture-sized surface of a still wallpaper. */
+        private void loxyRestoreSurfaceSize() {
+            if (!mLoxyAnimatedSize || mSurfaceHolder == null || mWallpaperManager == null) return;
+            mLoxyAnimatedSize = false;
+            Rect dimensions = mWallpaperManager.peekBitmapDimensionsAsUser(getSourceFlag(), true,
+                    mUserTracker.getUserId());
+            mSurfaceHolder.setFixedSize(Math.max(MIN_SURFACE_WIDTH, dimensions.width()),
+                    Math.max(MIN_SURFACE_HEIGHT, dimensions.height()));
         }
 
         private void loxyUpdateLoop() {
@@ -452,11 +496,14 @@ public class ImageWallpaper extends WallpaperService {
                                 dest.exactCenterY());
                     }
                     canvas.drawBitmap(mLoxyFrame, null, dest, null);
-                    canvas.restoreToCount(save);
                     if (weather) {
+                        // Inside the tilt transform: the drops / flakes and the depth mask that
+                        // keeps them on the objects move with the picture. Drawn after the
+                        // restore, the rain stayed where the object had been (user, 12 Nov).
                         mLoxyWeather.setSize(dest.width(), dest.height());
                         mLoxyWeather.draw(canvas, dt);
                     }
+                    canvas.restoreToCount(save);
                     if (!weather && !moving) {
                         // At rest: no frames until the next sensor change.
                         mLoxyLastFrame = 0;
@@ -469,7 +516,24 @@ public class ImageWallpaper extends WallpaperService {
                     if (canvas != null) surface.unlockCanvasAndPost(canvas);
                 }
             }
-            android.view.Choreographer.getInstance().postFrameCallback(mLoxyTick);
+            // Loxy (12 Nov): weather alone at ~30 fps; a moving tilt keeps every vsync.
+            if (mLoxyTiltListening && loxyTiltMoving()) {
+                android.view.Choreographer.getInstance().postFrameCallback(mLoxyTick);
+            } else {
+                android.view.Choreographer.getInstance().postFrameCallbackDelayed(mLoxyTick,
+                        LOXY_WEATHER_FRAME_DELAY_MS);
+            }
+        }
+
+        /** Whether the tilt spring has not settled yet (no step taken). */
+        private boolean loxyTiltMoving() {
+            for (int i = 0; i < 2; i++) {
+                if (Math.abs(mLoxyTiltVel[i]) > 0.002f
+                        || Math.abs(mLoxyTiltTarget[i] - mLoxyTiltPos[i]) > 0.002f) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         /** Stops the weather; {@code destroying} = the engine goes away, else redraw still. */
@@ -487,6 +551,7 @@ public class ImageWallpaper extends WallpaperService {
                 mLoxyFrame = null;
             }
             mLoxyWeather = null;
+            if (!destroying) loxyRestoreSurfaceSize();
             if (hadFrame && !destroying) {
                 mLongExecutor.execute(() -> {
                     synchronized (mLock) {
