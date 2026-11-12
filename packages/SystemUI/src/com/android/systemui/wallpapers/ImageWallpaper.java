@@ -246,6 +246,14 @@ public class ImageWallpaper extends WallpaperService {
         private static final float LOXY_TILT_DEAD_BAND = 0.012f;
         /** Weather without tilt movement: one frame every other vsync (~30 fps). */
         private static final long LOXY_WEATHER_FRAME_DELAY_MS = 16L;
+        /**
+         * Wallpaper zoom-out above which the weather and tilt pause (the shade is moving or an
+         * app opens / closes). This engine runs in SystemUI and shares its RenderThread: each
+         * wallpaper frame waited for a buffer there and delayed the shade's frames (perfetto,
+         * 12 Nov). The picture holds its last frame meanwhile.
+         */
+        private static final float LOXY_ZOOM_PAUSE = 0.001f;
+        private float mLoxyZoom;
         /** Tilt (rad) that moves the picture by its full range. */
         private static final float LOXY_TILT_MAX_ANGLE = 0.30f;
         /** Spring of the slide: Loxy baseline damping, a soft stiffness for a heavy picture. */
@@ -287,7 +295,7 @@ public class ImageWallpaper extends WallpaperService {
                 }
                 mLoxyTiltTarget[0] = tx;
                 mLoxyTiltTarget[1] = ty;
-                if (mLoxyVisible && mLoxyFrame != null) {
+                if (mLoxyVisible && mLoxyFrame != null && mLoxyZoom <= LOXY_ZOOM_PAUSE) {
                     android.view.Choreographer.getInstance().removeFrameCallback(mLoxyTick);
                     android.view.Choreographer.getInstance().postFrameCallback(mLoxyTick);
                 }
@@ -473,6 +481,10 @@ public class ImageWallpaper extends WallpaperService {
 
         private void loxyDoFrame(long now) {
             if (!mLoxyVisible || mLoxyFrame == null || mLoxyWeather == null) return;
+            if (mLoxyZoom > LOXY_ZOOM_PAUSE) {
+                mLoxyLastFrame = 0;
+                return;
+            }
             boolean weather = com.loxy.common.LoxyWeatherLayer.isActive(loxyEffect());
             float dt = mLoxyLastFrame == 0 ? 1f / 60f
                     : Math.min(1f / 30f, (now - mLoxyLastFrame) / 1e9f);
@@ -566,6 +578,19 @@ public class ImageWallpaper extends WallpaperService {
         public void onVisibilityChanged(boolean visible) {
             mLoxyVisible = visible;
             loxyUpdateLoop();
+        }
+
+        @Override
+        public void onZoomChanged(float zoom) {
+            boolean wasPaused = mLoxyZoom > LOXY_ZOOM_PAUSE;
+            mLoxyZoom = zoom;
+            boolean paused = zoom > LOXY_ZOOM_PAUSE;
+            if (paused == wasPaused) return;
+            if (paused) {
+                android.view.Choreographer.getInstance().removeFrameCallback(mLoxyTick);
+            } else {
+                loxyUpdateLoop();
+            }
         }
 
         @Override
