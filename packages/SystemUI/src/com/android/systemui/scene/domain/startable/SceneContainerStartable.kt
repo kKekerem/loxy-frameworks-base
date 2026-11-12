@@ -602,10 +602,16 @@ constructor(
     /** Keeps [SysUiState] up-to-date */
     private fun hydrateSystemUiState() {
         applicationScope.launch {
+            // Loxy: no distinctUntilChanged on the idle state or the flags. A swipe that starts
+            // opening the shade and falls back to the same idle scene (Gone, no overlays) sets
+            // NOTIFICATION_PANEL_EXPANDED during the transition (SceneContainerPlugin override)
+            // and nothing cleared it: the launcher then refused every gesture until the screen
+            // was locked (12 Nov, 17th build). Every arrival at idle re-applies the flags; the
+            // SysUiState commit only notifies when a flag really changed.
             combine(
-                    sceneInteractor.transitionStateFlow
-                        .mapNotNull { it as? ObservableTransitionState.Idle }
-                        .distinctUntilChanged(),
+                    sceneInteractor.transitionStateFlow.mapNotNull {
+                        it as? ObservableTransitionState.Idle
+                    },
                     sceneInteractor.isVisibleFlow,
                     shadePendingDisplayId,
                     sceneBackInteractor.backStack,
@@ -626,7 +632,6 @@ constructor(
                             flag to evaluator(sceneContainerPluginState)
                         }
                 }
-                .distinctUntilChanged()
                 .collect { (displayId: Int, flagMap: List<Pair<Long, Boolean>>) ->
                     sysuiStateInteractor.setFlagsExclusivelyToDisplay(
                         targetDisplayId = displayId,
