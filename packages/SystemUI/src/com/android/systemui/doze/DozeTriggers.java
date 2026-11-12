@@ -391,6 +391,135 @@ public class DozeTriggers implements DozeMachine.Part {
         mMachine.wakeUp(reason);
     }
 
+    // ------------------------------------------------------------------ Loxy: flat AOD
+    // User, 12 Nov: "not only proximity, the AOD must also turn off when the phone is put down
+    // flat". STATIONARY_DETECT (wake-up, one shot) fires after a few seconds without motion; one
+    // accelerometer sample then tells whether the phone lies flat (screen up or down) and the AOD
+    // pauses like for proximity. MOTION_DETECT (wake-up, one shot) brings it back. Both are
+    // hardware wake-up sensors here, so nothing polls while the CPU sleeps.
+    private static final String LOXY_FLAT_TAG = "DozeTriggers.flat";
+    /** |z| of gravity (m/s^2) above which the phone lies flat: within ~26 degrees. */
+    private static final float LOXY_FLAT_MIN_Z = 8.8f;
+    private boolean mLoxyFlatPaused;
+    private boolean mLoxyStationaryArmed;
+    private boolean mLoxyMotionArmed;
+    private boolean mLoxySampling;
+
+    private final android.hardware.TriggerEventListener mLoxyStationary =
+            new android.hardware.TriggerEventListener() {
+                @Override
+                public void onTrigger(android.hardware.TriggerEvent event) {
+                    mLoxyStationaryArmed = false;
+                    loxySampleFlat();
+                }
+            };
+
+    private final android.hardware.TriggerEventListener mLoxyMotion =
+            new android.hardware.TriggerEventListener() {
+                @Override
+                public void onTrigger(android.hardware.TriggerEvent event) {
+                    mLoxyMotionArmed = false;
+                    loxyOnMotion();
+                }
+            };
+
+    private final android.hardware.SensorEventListener mLoxyAccel =
+            new android.hardware.SensorEventListener() {
+                @Override
+                public void onSensorChanged(android.hardware.SensorEvent e) {
+                    if (!mLoxySampling) return;
+                    loxyEndSample();
+                    loxyOnFlatSample(Math.abs(e.values[2]) >= LOXY_FLAT_MIN_Z);
+                }
+
+                @Override
+                public void onAccuracyChanged(android.hardware.Sensor sensor, int accuracy) {}
+            };
+
+    private final Runnable mLoxySampleTimeout = this::loxyEndSample;
+
+    private android.hardware.Sensor loxySensor(int type) {
+        return mSensorManager.getDefaultSensor(type, true);
+    }
+
+    private void loxyArmStationary() {
+        if (mLoxyFlatPaused || mLoxyStationaryArmed) return;
+        android.hardware.Sensor s = loxySensor(android.hardware.Sensor.TYPE_STATIONARY_DETECT);
+        if (s != null) {
+            mLoxyStationaryArmed = mSensorManager.requestTriggerSensor(mLoxyStationary, s);
+        }
+    }
+
+    private void loxyArmMotion() {
+        if (mLoxyMotionArmed) return;
+        android.hardware.Sensor s = loxySensor(android.hardware.Sensor.TYPE_MOTION_DETECT);
+        if (s != null) {
+            mLoxyMotionArmed = mSensorManager.requestTriggerSensor(mLoxyMotion, s);
+        }
+    }
+
+    private void loxySampleFlat() {
+        if (mMachine == null || mMachine.getState() != DozeMachine.State.DOZE_AOD) return;
+        android.hardware.Sensor acc =
+                mSensorManager.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER);
+        if (acc == null || mLoxySampling) return;
+        mLoxySampling = true;
+        mWakeLock.acquire(LOXY_FLAT_TAG);
+        mSensorManager.registerListener(mLoxyAccel, acc,
+                android.hardware.SensorManager.SENSOR_DELAY_NORMAL);
+        mContext.getMainThreadHandler().postDelayed(mLoxySampleTimeout, 2000);
+    }
+
+    private void loxyEndSample() {
+        if (!mLoxySampling) return;
+        mLoxySampling = false;
+        mContext.getMainThreadHandler().removeCallbacks(mLoxySampleTimeout);
+        mSensorManager.unregisterListener(mLoxyAccel);
+        mWakeLock.release(LOXY_FLAT_TAG);
+    }
+
+    private void loxyOnFlatSample(boolean flat) {
+        if (mMachine == null) return;
+        if (flat && mMachine.getState() == DozeMachine.State.DOZE_AOD) {
+            mLoxyFlatPaused = true;
+            mDozeLog.d("Loxy: lying flat, pausing AOD");
+            mMachine.requestState(DozeMachine.State.DOZE_AOD_PAUSING);
+        }
+        // Flat or not: the next movement re-evaluates (picked up, or put down flat later).
+        loxyArmMotion();
+    }
+
+    private void loxyOnMotion() {
+        if (mLoxyFlatPaused) {
+            mLoxyFlatPaused = false;
+            DozeMachine.State state = mMachine != null ? mMachine.getState() : null;
+            if (state == DozeMachine.State.DOZE_AOD_PAUSED
+                    || state == DozeMachine.State.DOZE_AOD_PAUSING) {
+                mDozeLog.d("Loxy: moved, unpausing AOD");
+                mMachine.requestState(DozeMachine.State.DOZE_AOD);
+                return; // DOZE_AOD arms the stationary sensor again
+            }
+        }
+        if (mMachine != null && mMachine.getState() == DozeMachine.State.DOZE_AOD) {
+            loxyArmStationary();
+        }
+    }
+
+    private void loxyDisarmFlat() {
+        loxyEndSample();
+        if (mLoxyStationaryArmed) {
+            android.hardware.Sensor s = loxySensor(android.hardware.Sensor.TYPE_STATIONARY_DETECT);
+            if (s != null) mSensorManager.cancelTriggerSensor(mLoxyStationary, s);
+            mLoxyStationaryArmed = false;
+        }
+        if (mLoxyMotionArmed) {
+            android.hardware.Sensor s = loxySensor(android.hardware.Sensor.TYPE_MOTION_DETECT);
+            if (s != null) mSensorManager.cancelTriggerSensor(mLoxyMotion, s);
+            mLoxyMotionArmed = false;
+        }
+        mLoxyFlatPaused = false;
+    }
+
     private void onProximityFar(boolean far) {
         // Proximity checks are asynchronous and the user might have interacted with the phone
         // when a new event is arriving. This means that a state transition might have happened
@@ -414,7 +543,7 @@ public class DozeTriggers implements DozeMachine.Part {
             mDozeHost.onIgnoreTouchWhilePulsing(near);
         }
 
-        if (far && (paused || pausing)) {
+        if (far && (paused || pausing) && !mLoxyFlatPaused) {
             mDozeLog.d("Prox FAR, unpausing AOD");
             mMachine.requestState(DozeMachine.State.DOZE_AOD);
         } else if (near && aod) {
@@ -490,6 +619,7 @@ public class DozeTriggers implements DozeMachine.Part {
                 if (!sWakeDisplaySensorState) {
                     onWakeScreen(false, newState, DozeLog.REASON_SENSOR_WAKE_UP_PRESENCE);
                 }
+                loxyArmStationary();
                 break;
             case DOZE_AOD_PAUSED:
             case DOZE_AOD_PAUSING:
@@ -537,6 +667,7 @@ public class DozeTriggers implements DozeMachine.Part {
     }
 
     private void stopListeningToAllTriggers() {
+        loxyDisarmFlat();
         unregisterCallbacks();
         mDozeSensors.setListening(false, false, false);
         mDozeSensors.setProxListening(false);
