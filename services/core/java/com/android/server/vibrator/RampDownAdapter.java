@@ -79,7 +79,11 @@ final class RampDownAdapter implements VibrationSegmentsAdapter {
         for (int i = 1; i < segmentCount; i++) {
             float previousAmplitude = getStepAmplitudeOrZero(segments.get(i - 1));
 
-            if (!isOffStepSegment(segments.get(i)) || Float.compare(previousAmplitude, 0) == 0) {
+            // Loxy (12 Nov): ramp down only from a real amplitude in (0, 1]. An unresolved one
+            // (DEFAULT_AMPLITUDE, -1) made steps between -1 and 0 that failed StepSegment
+            // validation on VibrationThread and restarted system_server ("amplitude is out of
+            // range of [0, 1] (too low)"; begonia sets a 50 ms ramp down). The off segment stays.
+            if (!isOffStepSegment(segments.get(i)) || !isRampableAmplitude(previousAmplitude)) {
                 continue;
             }
 
@@ -134,7 +138,7 @@ final class RampDownAdapter implements VibrationSegmentsAdapter {
 
         float lastAmplitude = getStepAmplitudeOrZero(segments.get(segments.size() - 1));
 
-        if (Float.compare(lastAmplitude, 0) == 0
+        if (!isRampableAmplitude(lastAmplitude)
                 || !isOffStepSegment(segments.get(repeatIndex))) {
             // Nothing to do, not going back from a positive amplitude to a off segment.
             return repeatIndex;
@@ -174,6 +178,11 @@ final class RampDownAdapter implements VibrationSegmentsAdapter {
         int remainingDuration = (int) duration - STEP_DURATION_IN_MILLIS * (stepCount - 1);
         steps.add(new StepSegment(0, remainingDuration));
         return steps;
+    }
+
+    /** Loxy: a step amplitude a ramp down can start from (positive and at most 1). */
+    private static boolean isRampableAmplitude(float amplitude) {
+        return amplitude > 0f && amplitude <= 1f;
     }
 
     /** Returns the amplitude of the segment if it's a StepSegment, otherwise returns 0. */

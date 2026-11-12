@@ -130,7 +130,15 @@ final class HalVibration extends Vibration {
      *                      effects to device vibrators based on its capabilities.
      */
     public boolean adaptToDevice(CombinedVibration.VibratorAdapter deviceAdapter) {
-        CombinedVibration adaptedEffect = mEffectToPlay.adapt(deviceAdapter);
+        CombinedVibration adaptedEffect;
+        try {
+            adaptedEffect = mEffectToPlay.adapt(deviceAdapter);
+        } catch (IllegalArgumentException e) {
+            // Loxy (12 Nov): an effect that becomes invalid while adapting (validation runs here,
+            // on VibrationThread) must not take system_server down; the vibration is ignored.
+            android.util.Slog.w("HalVibration", "Unable to adapt " + mEffectToPlay, e);
+            return false;
+        }
         if (adaptedEffect == null) {
             return false;
         }
