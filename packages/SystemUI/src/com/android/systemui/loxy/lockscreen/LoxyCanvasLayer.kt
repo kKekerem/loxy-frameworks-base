@@ -50,6 +50,14 @@ class LoxyCanvasView(context: Context) : View(context) {
     private var aod = false
     private var ledLoop = false
     private var ledStart = 0L
+    /**
+     * AOD: the LED matrices play for [AOD_LED_MS] after the screen goes to AOD, then hold the
+     * frame they reached (like an AOD GIF). Each animated frame recomposites the whole screen on
+     * the GPU; a matrix looping at 4 frames/s all night cost battery (12 Nov measurement).
+     */
+    private var aodLedUntil = 0L
+    /** The LED time held while the AOD animation is over; -1 = playing. */
+    private var frozenLedTime = -1L
 
     private val observer =
         object : ContentObserver(main) {
@@ -72,6 +80,12 @@ class LoxyCanvasView(context: Context) : View(context) {
     private val ledTick =
         Choreographer.FrameCallback {
             if (!ledLoop) return@FrameCallback
+            if (aod && SystemClock.uptimeMillis() >= aodLedUntil) {
+                frozenLedTime = SystemClock.uptimeMillis() - ledStart
+                ledLoop = false
+                invalidate()
+                return@FrameCallback
+            }
             invalidate()
             scheduleLed()
         }
@@ -117,7 +131,13 @@ class LoxyCanvasView(context: Context) : View(context) {
 
     private fun updateAod() {
         val pm = context.getSystemService(PowerManager::class.java)
-        aod = pm != null && !pm.isInteractive
+        val now = pm != null && !pm.isInteractive
+        if (now != aod || frozenLedTime >= 0 && !now) {
+            // Entering AOD starts a new AOD play time; waking up plays freely again.
+            frozenLedTime = -1L
+            aodLedUntil = SystemClock.uptimeMillis() + AOD_LED_MS
+        }
+        aod = now
     }
 
     private fun battery(i: Intent) {
@@ -142,6 +162,7 @@ class LoxyCanvasView(context: Context) : View(context) {
         val want =
             isAttachedToWindow &&
                 l != null &&
+                !(aod && frozenLedTime >= 0) &&
                 l.canvas(canvas).any {
                     it.type == LoxyCanvasLayout.LED &&
                         (it.props.optJSONArray("frames")?.length() ?: 0) > 1
@@ -150,6 +171,7 @@ class LoxyCanvasView(context: Context) : View(context) {
         ledLoop = want
         if (want) {
             ledStart = SystemClock.uptimeMillis()
+            if (aod) aodLedUntil = ledStart + AOD_LED_MS
             scheduleLed()
         } else {
             Choreographer.getInstance().removeFrameCallback(ledTick)
@@ -168,12 +190,15 @@ class LoxyCanvasView(context: Context) : View(context) {
         area.set(0, insets?.top ?: 0, width, height - (insets?.bottom ?: 0))
         state.now = System.currentTimeMillis()
         state.doze = if (aod) 1f else 0f
-        state.ledTimeMs = SystemClock.uptimeMillis() - ledStart
+        state.ledTimeMs =
+            if (aod && frozenLedTime >= 0) frozenLedTime else SystemClock.uptimeMillis() - ledStart
         renderer.draw(canvas, l, if (aod) LoxyCanvasLayout.AOD else LoxyCanvasLayout.LOCK, area,
             state)
     }
 
     companion object {
         private val loader = Executors.newSingleThreadExecutor()
+        /** How long the LED matrices animate after the screen goes to AOD. */
+        private const val AOD_LED_MS = 10_000L
     }
 }
