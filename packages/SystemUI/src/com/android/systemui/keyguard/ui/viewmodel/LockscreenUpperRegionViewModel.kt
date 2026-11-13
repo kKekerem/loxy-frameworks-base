@@ -92,6 +92,15 @@ constructor(
             initialValue = desktopInteractor.useDesktopStatusBar.value
         )
 
+    /**
+     * Loxy (LOXY_YAPILACAKLAR_1111.md item 105): a Loxy face (LOXY_*) is selected. Its editor
+     * settings exist only on the large clock, so it stays large with notifications under it.
+     */
+    val isLoxyClock: Boolean by
+        clockInteractor.currentClockId
+            .map { it.startsWith("LOXY") }
+            .hydratedStateOf(initialValue = false)
+
     private val forcedClockSize: ClockSize? by
         clockInteractor.forcedClockSize.hydratedStateOf(initialValue = null)
 

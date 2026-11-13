@@ -209,6 +209,10 @@ constructor(
                 logDecision("NarrowLayout: ClockSize") {
                     viewModel.evaluateClockSize {
                         when {
+                            // Loxy (item 105): the Loxy faces stay large, notifications go under
+                            // them (only media still takes the small clock).
+                            viewModel.isLoxyClock && !viewModel.isMediaVisible ->
+                                Decision(ClockSize.LARGE, "Loxy clock")
                             viewModel.isNotificationStackActive ->
                                 Decision(ClockSize.SMALL, "isNotificationStackActive")
                             viewModel.isMediaVisible -> Decision(ClockSize.SMALL, "isMediaVisible")
@@ -244,7 +248,18 @@ constructor(
                 modifier = Modifier.padding(horizontal = narrowPadding).then(modifier),
                 debugName = "NarrowLayout - Clocks",
             ) {
-                scene(NarrowScenes.LargeClock) { LockscreenElement(Region.Clock.Large) }
+                scene(NarrowScenes.LargeClock) {
+                    if (viewModel.isLoxyClock) {
+                        // Loxy (item 105): the stack shows under the large clock, in the
+                        // editor's notification area (LoxyNotificationArea).
+                        Box(Modifier.fillMaxSize()) {
+                            LockscreenElement(Region.Clock.Large)
+                            Notifications(aodAlignment = Alignment.TopStart)
+                        }
+                    } else {
+                        LockscreenElement(Region.Clock.Large)
+                    }
+                }
                 scene(NarrowScenes.SmallClock) {
                     Column {
                         LockscreenElement(Region.Clock.Small)
