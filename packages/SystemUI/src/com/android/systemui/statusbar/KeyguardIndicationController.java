@@ -1191,6 +1191,11 @@ public class KeyguardIndicationController {
                 // If the battery level is not initialized, hide the indication area
                 mIndicationArea.setVisibility(GONE);
                 return;
+            } else if (mPowerPluggedIn && !mEnableBatteryDefender && loxyAodChargeShown()) {
+                // Loxy (LOXY_YAPILACAKLAR_1111.md item 23): the AOD draws its own charging
+                // battery with % and W; the same value is not written a second time.
+                mIndicationArea.setVisibility(GONE);
+                return;
             } else if (mPowerPluggedIn || mEnableBatteryDefender) {
                 newIndication = computePowerIndication();
             } else {
@@ -1224,6 +1229,12 @@ public class KeyguardIndicationController {
         mTopIndicationView.setText(null);
         mLockScreenIndicationView.setVisibility(View.VISIBLE);
         updateLockScreenIndications(animate, getCurrentUser());
+    }
+
+    /** Loxy: the AOD charging battery is drawn (LoxyCanvasLayer) unless the effect is off. */
+    private boolean loxyAodChargeShown() {
+        return !"off".equals(android.provider.Settings.Secure.getString(
+                mContext.getContentResolver(), "loxy_charge_anim"));
     }
 
     /**
