@@ -152,7 +152,17 @@ object LoxyVolumeDialog {
                 val blurLayer = vri.createBackgroundBlurDrawable()
                 blurLayer.setBlurRadius(LoxyMaterials.blurRadiusPx(LoxyMaterial.VOLUME, 0))
                 blurLayer.setCornerRadius(radius)
-                val fill = original.constantState?.newDrawable(v.resources)?.mutate() ?: original
+                // AOSP's own volume blur already made the background [blur, GradientDrawable]
+                // and casts those layers later (blur support changes, ringer drawer corners).
+                // Wrapping that pair again made layer 1 a LayerDrawable: SystemUI crashed
+                // (ClassCastException, 12 Nov) and the panel blurred twice. Fill with AOSP's
+                // gradient layer instead, so the pair keeps its shape (item 110).
+                val base =
+                    (original as? android.graphics.drawable.LayerDrawable)
+                        ?.takeIf { it.numberOfLayers == 2 }
+                        ?.getDrawable(1) as? android.graphics.drawable.GradientDrawable
+                        ?: original
+                val fill = base.constantState?.newDrawable(v.resources)?.mutate() ?: base
                 fill.alpha = fillAlpha
                 v.background = android.graphics.drawable.LayerDrawable(arrayOf(blurLayer, fill))
             } catch (e: RuntimeException) {
