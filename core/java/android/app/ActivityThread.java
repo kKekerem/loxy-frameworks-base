@@ -9127,6 +9127,14 @@ public final class ActivityThread extends ClientTransactionHandler
         ContentProvider localProvider = null;
         IContentProvider provider;
         if (holder == null || holder.provider == null) {
+            if (info.authority == null) {
+                // Loxy (LOXY_YAPILACAKLAR_1111.md item 57): the package manager drops authority
+                // names another package already holds; with none left the provider cannot be
+                // published. Installing it killed the process (null authority split; GMS after
+                // every unlock, its gservices names are held by LoxyServices).
+                Slog.w(TAG, "Skipping provider without an authority: " + info.name);
+                return null;
+            }
             if (DEBUG_PROVIDER || noisy) {
                 Slog.d(TAG, "Loading provider " + info.authority + ": "
                         + info.name);
