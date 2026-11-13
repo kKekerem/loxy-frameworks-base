@@ -506,6 +506,15 @@ public class ImageWallpaper extends WallpaperService {
                         canvas.translate(mLoxyTiltPos[0] * rangeX, mLoxyTiltPos[1] * rangeY);
                         canvas.scale(LOXY_TILT_ZOOM, LOXY_TILT_ZOOM, dest.exactCenterX(),
                                 dest.exactCenterY());
+                        // Loxy (item 117): the glass clock bends the picture where it is now.
+                        if (loxyOnLock()) {
+                            com.loxy.common.LoxyWallMotion.publish(mLoxyTiltPos[0] * rangeX,
+                                    mLoxyTiltPos[1] * rangeY, LOXY_TILT_ZOOM,
+                                    dest.exactCenterX(), dest.exactCenterY(), mLoxyTiltPos[0],
+                                    mLoxyTiltPos[1]);
+                        }
+                    } else if (loxyOnLock()) {
+                        com.loxy.common.LoxyWallMotion.reset();
                     }
                     canvas.drawBitmap(mLoxyFrame, null, dest, null);
                     if (weather) {
@@ -549,8 +558,15 @@ public class ImageWallpaper extends WallpaperService {
         }
 
         /** Stops the weather; {@code destroying} = the engine goes away, else redraw still. */
+        /** This engine shows the lock screen wallpaper (the glass clock samples it). */
+        private boolean loxyOnLock() {
+            return (getWallpaperFlags() & android.app.WallpaperManager.FLAG_LOCK) != 0;
+        }
+
         private void loxyStop(boolean destroying) {
             android.view.Choreographer.getInstance().removeFrameCallback(mLoxyTick);
+            // The picture is drawn at rest again (item 117).
+            if (loxyOnLock()) com.loxy.common.LoxyWallMotion.reset();
             loxyTiltListen(false);
             if (destroying && mLoxyObserver != null) {
                 Context c = getDisplayContext();
