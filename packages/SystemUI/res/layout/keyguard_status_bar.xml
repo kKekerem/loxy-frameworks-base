@@ -81,7 +81,7 @@
         android:layout_marginStart="@dimen/keyguard_carrier_text_margin"
         android:layout_toStartOf="@id/system_icons_container"
         android:gravity="center_vertical"
-        android:ellipsize="marquee"
+        android:ellipsize="end"
         android:textDirection="locale"
         android:textAppearance="@style/TextAppearance.StatusBar.Default"
         android:textColor="?attr/wallpaperTextColorSecondary"

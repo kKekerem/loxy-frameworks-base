@@ -58,12 +58,10 @@ public class CarrierText extends TextView {
     @Override
     protected void onVisibilityChanged(View changedView, int visibility) {
         super.onVisibilityChanged(changedView, visibility);
-        // Only show marquee when visible
-        if (visibility == VISIBLE) {
-            setEllipsize(TextUtils.TruncateAt.MARQUEE);
-        } else {
-            setEllipsize(TextUtils.TruncateAt.END);
-        }
+        // Loxy (item 121): no marquee. Next to the notch the text rarely fits, and a scrolling
+        // carrier text asked for a frame on every vsync: the lock screen and the bouncer never
+        // went idle (each frame redraws the whole shade window). Cut with "…" instead.
+        setEllipsize(TextUtils.TruncateAt.END);
     }
 
     @Override

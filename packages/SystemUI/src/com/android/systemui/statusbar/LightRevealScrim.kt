@@ -484,6 +484,13 @@ constructor(
     }
 
     override fun onDraw(canvas: Canvas) {
+        // Loxy (item 121): fully revealed, nothing of the scrim is visible (every effect, AOSP and
+        // Loxy, is transparent at amount 1). Drawing the full-screen gradient anyway, with the
+        // scrim's alpha of 0.4, cost a full-screen offscreen layer on every lock screen and shade
+        // frame. With nothing drawn HWUI skips the view.
+        if (revealAmount >= 0.999f && startColorAlpha <= 0f) {
+            return
+        }
         if (revealGradientWidth <= 0 || revealGradientHeight <= 0 || revealAmount == 0f) {
             if (revealAmount < 1f) {
                 canvas.drawColor(revealGradientEndColor)

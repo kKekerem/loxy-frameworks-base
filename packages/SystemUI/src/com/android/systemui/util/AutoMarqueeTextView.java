@@ -70,10 +70,8 @@ public class AutoMarqueeTextView extends SafeMarqueeTextView {
         if (isVisible == mAggregatedVisible) return;
 
         mAggregatedVisible = isVisible;
-        if (mAggregatedVisible) {
-            setEllipsize(TextUtils.TruncateAt.MARQUEE);
-        } else {
-            setEllipsize(TextUtils.TruncateAt.END);
-        }
+        // Loxy (item 121): no endless marquee in the shade header (each step redrew the whole
+        // shade window while it was open). Cut with "…" instead.
+        setEllipsize(TextUtils.TruncateAt.END);
     }
 }
