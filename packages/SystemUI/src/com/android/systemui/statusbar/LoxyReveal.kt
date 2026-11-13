@@ -82,6 +82,7 @@ object LoxyReveal {
             val h = scrim.viewHeight.toFloat()
             val r = maxOf(w, h) * amount
             scrim.interpolatedRevealAmount = amount
+            scrim.startColorAlpha = 0f
             scrim.revealGradientEndColorAlpha = 1f - getPercentPastThreshold(amount, 0.85f)
             // Taller than wide: the crystal silhouette.
             scrim.setRevealGradientBounds(w / 2 - r * 0.62f, h / 2 - r, w / 2 + r * 0.62f, h / 2 + r)
@@ -117,6 +118,7 @@ object LoxyReveal {
     object FadeReveal : LightRevealEffect {
         override fun setRevealAmountOnScrim(amount: Float, scrim: LightRevealScrim) {
             scrim.interpolatedRevealAmount = amount
+            scrim.startColorAlpha = 0f
             scrim.revealGradientEndColorAlpha = 1f - amount
             val cx = scrim.viewWidth / 2f
             val cy = scrim.viewHeight / 2f

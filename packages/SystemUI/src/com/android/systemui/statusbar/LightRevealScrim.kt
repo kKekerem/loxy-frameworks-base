@@ -339,6 +339,11 @@ constructor(
             if (field != value) {
                 field = value
 
+                // Loxy (LOXY_YAPILACAKLAR_1111.md items 104/107): an effect that does not use the
+                // start colour (Lift, Loxy fade) must not inherit the previous one's. The
+                // screen-off sweep left it at 1: the scrim stayed black at full reveal, on the
+                // lock screen after every screen off and behind the shade on the home screen.
+                startColorAlpha = 0f
                 revealEffect.setRevealAmountOnScrim(revealAmount, this)
                 scrimLogger?.d(TAG, "revealEffect", "$value on $logString")
                 invalidate()
