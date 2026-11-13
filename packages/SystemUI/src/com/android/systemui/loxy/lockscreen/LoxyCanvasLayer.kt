@@ -79,6 +79,10 @@ class LoxyCanvasView(context: Context) : View(context) {
 
     private val sparks = ArrayList<Spark>()
     private val sparkRandom = java.util.Random(23)
+    /** The AOD charging battery is drawn (AOD, plugged in, effect not off). */
+    private var chargeShown = false
+    /** The sparkles flow until this uptime, then the battery stays still. */
+    private var chargeUntil = 0L
     private var chargeLoop = false
     private var lastChargeFrame = 0L
     private var spawnDebt = 0f
@@ -102,6 +106,11 @@ class LoxyCanvasView(context: Context) : View(context) {
                 if (!chargeLoop) return
                 stepSparks(now)
                 invalidate()
+                // The flow is over and the last sparkle has gone: hold the battery still.
+                if (SystemClock.uptimeMillis() >= chargeUntil && sparks.isEmpty()) {
+                    chargeLoop = false
+                    return
+                }
                 Choreographer.getInstance().postFrameCallbackDelayed(this, CHARGE_FRAME_MS)
             }
         }
@@ -248,7 +257,7 @@ class LoxyCanvasView(context: Context) : View(context) {
             if (aod && frozenLedTime >= 0) frozenLedTime else SystemClock.uptimeMillis() - ledStart
         renderer.draw(canvas, l, if (aod) LoxyCanvasLayout.AOD else LoxyCanvasLayout.LOCK, area,
             state)
-        if (chargeLoop) drawCharging(canvas, l)
+        if (chargeShown) drawCharging(canvas, l)
     }
 
     // ------------------------------------------------------------------ AOD charging
@@ -257,18 +266,25 @@ class LoxyCanvasView(context: Context) : View(context) {
         Settings.Secure.getString(context.contentResolver, CHARGE_ANIM_KEY) != "off"
 
     private fun updateChargeLoop() {
-        val want = isAttachedToWindow && aod && state.plugged && layout != null && chargeAnimOn()
+        val show = isAttachedToWindow && aod && state.plugged && layout != null && chargeAnimOn()
+        if (show != chargeShown) {
+            chargeShown = show
+            // Into the AOD, or the charger going in on it: the sparkles flow for a while
+            // (like the LED matrices; each frame redraws the whole shade window).
+            if (show) chargeUntil = SystemClock.uptimeMillis() + AOD_CHARGE_MS
+            invalidate()
+        }
+        val want = chargeShown && SystemClock.uptimeMillis() < chargeUntil
         if (want == chargeLoop) return
         chargeLoop = want
         if (want) {
             lastChargeFrame = 0L
             spawnDebt = 0f
             Choreographer.getInstance().postFrameCallback(chargeTick)
-        } else {
+        } else if (!chargeShown) {
             Choreographer.getInstance().removeFrameCallback(chargeTick)
             sparks.clear()
         }
-        invalidate()
     }
 
     /**
@@ -334,7 +350,7 @@ class LoxyCanvasView(context: Context) : View(context) {
         }
         val tx = chargeTarget.centerX()
         val ty = chargeTarget.centerY()
-        if (width > 0 && chargeTarget.height() > 0f) {
+        if (width > 0 && chargeTarget.height() > 0f && wall < chargeUntil) {
             spawnDebt += dt * SPARKS_PER_SECOND
             while (spawnDebt >= 1f && sparks.size < MAX_SPARKS) {
                 spawnDebt -= 1f
@@ -420,8 +436,9 @@ class LoxyCanvasView(context: Context) : View(context) {
         private val loader = Executors.newSingleThreadExecutor()
         /** How long the LED matrices animate after the screen goes to AOD. */
         private const val AOD_LED_MS = 10_000L
-        /** AOD charging: 20 frames / s, only while plugged in. */
-        private const val CHARGE_FRAME_MS = 50L
+        /** AOD charging sparkles: 15 frames / s for [AOD_CHARGE_MS], only while plugged in. */
+        private const val CHARGE_FRAME_MS = 66L
+        private const val AOD_CHARGE_MS = 12_000L
         private const val SPARKS_PER_SECOND = 9f
         private const val MAX_SPARKS = 60
         private const val CHARGE_ANIM_KEY = "loxy_charge_anim"
