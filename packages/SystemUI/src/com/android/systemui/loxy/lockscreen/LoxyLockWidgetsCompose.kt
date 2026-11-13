@@ -103,7 +103,8 @@ fun LoxyCanvasWidgetsArea(activityStarter: ActivityStarter, modifier: Modifier =
         val width = constraints.maxWidth
         val height = constraints.maxHeight
         val insets = view.rootWindowInsets?.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars())
-        area.set(0, insets?.top ?: 0, width, height - (insets?.bottom ?: 0))
+        // Item 120: the canvas starts below the notch, never in it.
+        area.set(0, LoxyCanvasRenderer.canvasTop(view), width, height - (insets?.bottom ?: 0))
         val rects =
             shown.map { s ->
                 LoxyCanvasRenderer.cellRect(s.item.element, area, LoxyCanvasLayout.LOCK, cell)

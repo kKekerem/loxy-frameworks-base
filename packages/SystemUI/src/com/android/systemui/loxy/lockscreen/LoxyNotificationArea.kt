@@ -70,10 +70,11 @@ fun LoxyNotificationArea(modifier: Modifier = Modifier, content: @Composable Box
     var bottom = 0f
     if (e != null && frameBottom > frameTop) {
         val insets = view.rootWindowInsets?.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars())
-        val screenTop = (insets?.top ?: 0).toFloat()
+        // Item 120: the canvas starts below the notch, never in it.
+        val screenTop = com.loxy.common.LoxyCanvasRenderer.canvasTop(view).toFloat()
         val screenBottom = view.rootView.height - (insets?.bottom ?: 0).toFloat()
         val cellH = (screenBottom - screenTop) / LoxyCanvasLayout.ROWS
-        val wantTop = screenTop + (e.row + e.nudgeY) * cellH
+        val wantTop = (screenTop + (e.row + e.nudgeY) * cellH).coerceAtLeast(screenTop)
         val wantBottom = wantTop + e.h * cellH
         top = (wantTop - frameTop).coerceAtLeast(0f)
         bottom = (frameBottom - wantBottom).coerceAtLeast(0f)

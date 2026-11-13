@@ -250,7 +250,8 @@ class LoxyCanvasView(context: Context) : View(context) {
     override fun onDraw(canvas: Canvas) {
         val l = layout ?: return
         val insets = rootWindowInsets?.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars())
-        area.set(0, insets?.top ?: 0, width, height - (insets?.bottom ?: 0))
+        // Item 120: the canvas starts below the notch, never in it.
+        area.set(0, LoxyCanvasRenderer.canvasTop(this), width, height - (insets?.bottom ?: 0))
         state.now = System.currentTimeMillis()
         state.doze = if (aod) 1f else 0f
         state.ledTimeMs =
