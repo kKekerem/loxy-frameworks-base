@@ -60,10 +60,10 @@ object ShadeColors {
 
     @JvmStatic
     fun shadePanelScrimBehind(context: Context): Int {
-        return context.resources.getColor(
-            com.android.internal.R.color.shade_panel_scrim,
-            context.theme,
-        )
+        val aosp =
+            context.resources.getColor(com.android.internal.R.color.shade_panel_scrim, context.theme)
+        // Loxy (item 107): a lighter scrim over the glass shade's backdrop.
+        return LoxyMaterials.shadeScrim(aosp)
     }
 
     /**

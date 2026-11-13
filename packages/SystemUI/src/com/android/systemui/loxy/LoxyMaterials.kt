@@ -150,6 +150,23 @@ object LoxyMaterials {
     }
 
     /**
+     * Scrim behind the shade panels (user, 13 Nov: "blurlar siyahımsı oluyor daha parlak olsun
+     * daha canlı gözüksün"): with the glass or transparent shade it keeps 65 % of the AOSP alpha
+     * (#404040 at 40 % -> 26 %), so the wallpaper behind stays bright; other materials keep it.
+     */
+    @JvmStatic
+    fun shadeScrim(aospColor: Int): Int {
+        val spec = LoxyPrefs.material(LoxyMaterial.SHADE) ?: return aospColor
+        if (spec.material != LoxyMaterial.GLASS && spec.material != LoxyMaterial.TRANSPARENT) {
+            return aospColor
+        }
+        return ColorUtils.setAlphaComponent(aospColor, (android.graphics.Color.alpha(aospColor) *
+            SHADE_SCRIM_GLASS).roundToInt())
+    }
+
+    private const val SHADE_SCRIM_GLASS = 0.65f
+
+    /**
      * Scales the window blur requested by the expanding shade. Non glass materials do not blur
      * (the wake-and-unlock blur is left untouched), glass maps the AOSP maximum onto the Loxy
      * radius.
