@@ -128,7 +128,7 @@ constructor(
                     }
                 Box(Modifier.fillMaxSize()) {
                     com.android.systemui.loxy.lockscreen.LoxyCanvasLayer(
-                        covered = loxyCovered.value
+                        covered = { loxyCovered.value }
                     )
                     with(scopeFactory.create(contentScope, innerContext)) {
                         LockscreenSceneLayout(viewModel.isUdfpsSupported)

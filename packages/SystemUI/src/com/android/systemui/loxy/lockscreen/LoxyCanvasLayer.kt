@@ -44,11 +44,14 @@ import kotlin.math.min
  * The same [LoxyCanvasRenderer] draws the editor's preview.
  */
 @Composable
-fun LoxyCanvasLayer(modifier: Modifier = Modifier, covered: Boolean = false) {
+fun LoxyCanvasLayer(modifier: Modifier = Modifier, covered: () -> Boolean = { false }) {
     AndroidView(
         factory = { ctx -> LoxyCanvasView(ctx) },
         modifier = modifier.fillMaxSize(),
-        update = { it.setCovered(covered) },
+        // Item 121g: read here, not in the caller's composition. The update block runs again
+        // by itself when the state it read changes; the lock screen around it does not
+        // recompose when the PIN pad comes or goes.
+        update = { it.setCovered(covered()) },
     )
 }
 
