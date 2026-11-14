@@ -242,9 +242,37 @@ class LoxyCanvasView(context: Context) : View(context) {
     }
 
     private fun scheduleLed() {
-        // AOD: at most 4 frames / s (§8); awake: the matrices' own speed, at most 12.
-        val delay = if (aod) 250L else 83L
+        // Loxy (item 121d): wake when a matrix shows its next frame (its own speed: at most 4
+        // frames / s on the AOD (§8), 12 awake). A fixed 83 ms tick redrew the whole lock screen
+        // ~10 times a second, and SurfaceFlinger composed it twice each time, while the default
+        // 4 fps matrices changed 4 times. Once every "loop once" matrix shows its last frame,
+        // nothing changes any more: no further tick.
+        val delay = nextLedChangeMs() ?: return
         Choreographer.getInstance().postFrameCallbackDelayed(ledTick, delay)
+    }
+
+    /** Milliseconds until a LED matrix of the shown canvas changes frame; null if none will. */
+    private fun nextLedChangeMs(): Long? {
+        val l = layout ?: return null
+        val which = if (aod) LoxyCanvasLayout.AOD else LoxyCanvasLayout.LOCK
+        val elapsed = SystemClock.uptimeMillis() - ledStart
+        var next = Long.MAX_VALUE
+        for (e in l.canvas(which)) {
+            if (e.type != LoxyCanvasLayout.LED) continue
+            val frames = e.props.optJSONArray("frames")?.length() ?: 0
+            if (frames <= 1) continue
+            // The same clamp and step as LoxyCanvasRenderer.drawLed.
+            val fps = e.props.optInt("fps", 4).coerceIn(1, if (aod) 4 else 12).toLong()
+            val step = elapsed * fps / 1000L
+            if (LoxyCanvasRenderer.LOOP_ONCE == e.props.optString("loop", "") &&
+                step >= frames - 1) {
+                continue
+            }
+            // The first millisecond of the next step.
+            val at = ((step + 1) * 1000L + fps - 1) / fps
+            next = min(next, at - elapsed)
+        }
+        return if (next == Long.MAX_VALUE) null else next.coerceAtLeast(16L)
     }
 
     override fun onDraw(canvas: Canvas) {
