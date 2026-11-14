@@ -180,14 +180,14 @@ constructor(
 
     override suspend fun startTransition(info: TransitionInfo): UUID? {
         currentTransitionInfo = info
-        // Loxy (item 121b): screen on, unlock, occlusion: the power HAL's interaction boost for
-        // the animation (nothing asked for it without a touch). Going to sleep needs none.
+        // Loxy (items 121b, 121h): screen on, unlock, occlusion and the lock screen going to the
+        // AOD: the power HAL's interaction boost for the animation (nothing asked for it without
+        // a touch). Going to sleep without the AOD shows nothing and needs none.
         val loxyAnimator = info.animator
         if (
             loxyAnimator != null &&
                 info.to != KeyguardState.OFF &&
                 info.to != KeyguardState.DOZING &&
-                info.to != KeyguardState.AOD &&
                 info.to != KeyguardState.DREAMING
         ) {
             com.android.systemui.loxy.perf.LoxyPerfBoost.interaction(
