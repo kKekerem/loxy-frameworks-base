@@ -143,7 +143,10 @@ constructor(
 
     override val userActions: Flow<Map<UserAction, UserActionResult>> = actionsViewModel.actions
 
-    override val alwaysCompose: Boolean = false
+    // Loxy (item 121c): kept composed like the single shade's QuickSettingsScene. Composing the
+    // panel from scratch made the first frame of every open 65-170 ms. Hidden, STL keeps it at
+    // lifecycle CREATED and measures it without placing it.
+    override val alwaysCompose: Boolean = true
 
     override suspend fun activate(): Nothing {
         actionsViewModel.activate()
