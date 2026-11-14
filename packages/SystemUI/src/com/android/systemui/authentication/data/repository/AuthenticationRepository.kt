@@ -380,6 +380,22 @@ constructor(
                 }
             }
         }
+        // Loxy (item 121e): fill this process's lockout end time cache in the background. The
+        // bouncer's view model reads lockoutEndTime on the main thread while the bouncer's first
+        // frame is composed; the first read after boot went to LockSettingsService over binder
+        // (75 ms on begonia: its rate limiter loading its classes and state) and stalled that
+        // frame. The cache stays valid until a lockout starts or ends.
+        applicationScope.launch {
+            userRepository.selectedUserInfo.collect { user ->
+                withContext(backgroundDispatcher) {
+                    try {
+                        lockPatternUtils.getLockoutEndTime(user.id)
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Lockout end time warm-up failed", e)
+                    }
+                }
+            }
+        }
     }
 
     override suspend fun checkCredential(
