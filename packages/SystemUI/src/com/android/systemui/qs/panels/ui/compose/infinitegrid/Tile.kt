@@ -79,7 +79,6 @@ import com.android.compose.theme.LocalAndroidColorScheme
 import com.android.mechanics.compose.modifier.verticalFadeContentReveal
 import com.android.mechanics.compose.modifier.verticalTactileSurfaceReveal
 import com.android.mechanics.effects.VerticalTactileSurfaceRevealEffect
-import com.android.systemui.Flags
 import com.android.systemui.animation.Expandable
 import com.android.systemui.animation.TransitionAnimator.Companion.dynamicTargetResolutionEnabled
 import com.android.systemui.common.shared.model.Icon
@@ -218,7 +217,9 @@ fun ContentScope.Tile(
         Tooltip(
             text = uiState.label,
             modifier = modifier,
-            enabled = Flags.enableQsTileTooltips(),
+            // Loxy (item 121b): no tooltips on a phone (they open only on a mouse hover); the
+            // TooltipBox of every tile cost ~10 % of the first quick settings frame.
+            enabled = false,
         ) { modifier ->
             TileExpandable(
                 expandable = expandable,

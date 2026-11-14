@@ -130,7 +130,8 @@ typealias MovableSystemStatusIconLegacy =
  */
 @RememberInComposition
 fun movableSystemStatusIconsLegacyAndroidView(
-    iconManager: TintedIconManager
+    iconManager: TintedIconManager,
+    keepRegistered: Boolean = false,
 ): MovableSystemStatusIconLegacy {
     return movableContentOf {
         statusBarIconController: StatusBarIconController,
@@ -143,9 +144,19 @@ fun movableSystemStatusIconsLegacyAndroidView(
             iconContainer,
             update,
             modifier,
+            keepRegistered,
         )
     }
 }
+
+/**
+ * Loxy (item 121b): icon managers whose group stays registered with [StatusBarIconController]
+ * after their view leaves composition (only managers cached for the container's lifetime, see
+ * StatusIconContext). Removing and adding the group again on every shade open re-created every
+ * StatusBarIconView and loaded every icon drawable again (~14 % of the first open frame).
+ */
+private val keptIconManagers =
+    java.util.Collections.newSetFromMap(java.util.WeakHashMap<TintedIconManager, Boolean>())
 
 @Composable
 private fun SystemStatusIconsLegacyAndroidView(
@@ -154,13 +165,20 @@ private fun SystemStatusIconsLegacyAndroidView(
     iconContainer: StatusIconContainer,
     update: (StatusIconContainer) -> Unit,
     modifier: Modifier = Modifier,
+    keepRegistered: Boolean = false,
 ) {
     AndroidView(
         factory = {
-            statusBarIconController.addIconGroup(iconManager)
+            if (!keepRegistered || keptIconManagers.add(iconManager)) {
+                statusBarIconController.addIconGroup(iconManager)
+            }
             iconContainer
         },
-        onRelease = { statusBarIconController.removeIconGroup(iconManager) },
+        onRelease = {
+            if (!keepRegistered) {
+                statusBarIconController.removeIconGroup(iconManager)
+            }
+        },
         update = update,
         modifier = modifier,
     )

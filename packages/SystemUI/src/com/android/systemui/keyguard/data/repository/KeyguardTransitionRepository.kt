@@ -180,6 +180,20 @@ constructor(
 
     override suspend fun startTransition(info: TransitionInfo): UUID? {
         currentTransitionInfo = info
+        // Loxy (item 121b): screen on, unlock, occlusion: the power HAL's interaction boost for
+        // the animation (nothing asked for it without a touch). Going to sleep needs none.
+        val loxyAnimator = info.animator
+        if (
+            loxyAnimator != null &&
+                info.to != KeyguardState.OFF &&
+                info.to != KeyguardState.DOZING &&
+                info.to != KeyguardState.AOD &&
+                info.to != KeyguardState.DREAMING
+        ) {
+            com.android.systemui.loxy.perf.LoxyPerfBoost.interaction(
+                (loxyAnimator.duration + 150L).coerceIn(300L, 1500L).toInt()
+            )
+        }
 
         // There is no fairness guarantee with 'withContext', which means that transitions could
         // be processed out of order. Use a Mutex to guarantee ordering. [updateTransition]

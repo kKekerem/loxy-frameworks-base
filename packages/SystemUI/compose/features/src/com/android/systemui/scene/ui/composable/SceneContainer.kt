@@ -186,6 +186,12 @@ private fun InternalSceneContainer(
             },
             transitions = sceneTransitions,
             onTransitionStart = { transition ->
+                // Loxy (item 121b): a finger already got the power HAL's interaction boost; a
+                // transition nothing drives (fingerprint unlock, the shade closing by itself,
+                // programmatic expand) ran its first frames at the lowest CPU clocks.
+                if (!transition.isInitiatedByUserInput) {
+                    com.android.systemui.loxy.perf.LoxyPerfBoost.interaction(700)
+                }
                 onTransitionStart(transition, coroutineScope)
 
                 sceneJankMonitor.onTransitionStart(

@@ -114,7 +114,12 @@ fun rememberStatusIconContext(
                 tintedIconManager: TintedIconManager
             ): MovableSystemStatusIconLegacy {
                 return movableContentByIconManager.getOrPut(tintedIconManager) {
-                    movableSystemStatusIconsLegacyAndroidView(tintedIconManager)
+                    // Loxy (item 121b): the manager and its container are cached here for the
+                    // scene container's lifetime, so their icon group stays registered.
+                    movableSystemStatusIconsLegacyAndroidView(
+                        tintedIconManager,
+                        keepRegistered = true,
+                    )
                 }
             }
         }
