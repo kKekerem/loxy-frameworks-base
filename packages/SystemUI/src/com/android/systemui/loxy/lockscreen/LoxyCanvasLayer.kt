@@ -44,8 +44,12 @@ import kotlin.math.min
  * The same [LoxyCanvasRenderer] draws the editor's preview.
  */
 @Composable
-fun LoxyCanvasLayer(modifier: Modifier = Modifier) {
-    AndroidView(factory = { ctx -> LoxyCanvasView(ctx) }, modifier = modifier.fillMaxSize())
+fun LoxyCanvasLayer(modifier: Modifier = Modifier, covered: Boolean = false) {
+    AndroidView(
+        factory = { ctx -> LoxyCanvasView(ctx) },
+        modifier = modifier.fillMaxSize(),
+        update = { it.setCovered(covered) },
+    )
 }
 
 class LoxyCanvasView(context: Context) : View(context) {
@@ -56,6 +60,12 @@ class LoxyCanvasView(context: Context) : View(context) {
     private var layout: LoxyCanvasLayout? = null
     private var aod = false
     private var ledLoop = false
+    /**
+     * Loxy (item 121g): the PIN pad (bouncer) covers the lock screen. Its LED matrices pause
+     * behind it: each LED frame redrew the whole lock screen window and SurfaceFlinger blurred it
+     * again, 10-12 times a second while the PIN was typed.
+     */
+    private var covered = false
     private var ledStart = 0L
     /**
      * AOD: the LED matrices play for [AOD_LED_MS] after the screen goes to AOD, then hold the
@@ -218,12 +228,23 @@ class LoxyCanvasView(context: Context) : View(context) {
             else -1f
     }
 
+    /**
+     * Item 121g: pauses the LED matrices while the PIN pad covers the lock screen. They go on
+     * from their own time when it shows again, as if they had kept playing.
+     */
+    fun setCovered(c: Boolean) {
+        if (c == covered) return
+        covered = c
+        updateLedLoop(keepTime = true)
+    }
+
     /** The LED matrices animate only when one of the shown canvas has more than one frame. */
-    private fun updateLedLoop() {
+    private fun updateLedLoop(keepTime: Boolean = false) {
         val l = layout
         val canvas = if (aod) LoxyCanvasLayout.AOD else LoxyCanvasLayout.LOCK
         val want =
             isAttachedToWindow &&
+                !covered &&
                 l != null &&
                 !(aod && frozenLedTime >= 0) &&
                 l.canvas(canvas).any {
@@ -233,8 +254,10 @@ class LoxyCanvasView(context: Context) : View(context) {
         if (want == ledLoop) return
         ledLoop = want
         if (want) {
-            ledStart = SystemClock.uptimeMillis()
-            if (aod) aodLedUntil = ledStart + AOD_LED_MS
+            if (!keepTime || ledStart == 0L) {
+                ledStart = SystemClock.uptimeMillis()
+                if (aod) aodLedUntil = ledStart + AOD_LED_MS
+            }
             scheduleLed()
         } else {
             Choreographer.getInstance().removeFrameCallback(ledTick)

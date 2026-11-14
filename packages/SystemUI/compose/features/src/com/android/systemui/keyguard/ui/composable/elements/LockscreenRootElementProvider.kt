@@ -116,8 +116,20 @@ constructor(
                 // Loxy: the lock screen / AOD canvas behind the scene layout (dates, LED
                 // matrices, battery, shortcuts at the user's grid cells); the editor's widgets
                 // above it, each taking touches only inside its own cells.
+                // Loxy (item 121g): the PIN pad shown over the lock screen (no transition
+                // running) covers the canvas: its LED matrices pause behind it.
+                val loxyCovered =
+                    androidx.compose.runtime.remember(contentScope) {
+                        androidx.compose.runtime.derivedStateOf {
+                            contentScope.layoutState.isIdle() &&
+                                com.android.systemui.scene.shared.model.Overlays.Bouncer in
+                                    contentScope.layoutState.currentOverlays
+                        }
+                    }
                 Box(Modifier.fillMaxSize()) {
-                    com.android.systemui.loxy.lockscreen.LoxyCanvasLayer()
+                    com.android.systemui.loxy.lockscreen.LoxyCanvasLayer(
+                        covered = loxyCovered.value
+                    )
                     with(scopeFactory.create(contentScope, innerContext)) {
                         LockscreenSceneLayout(viewModel.isUdfpsSupported)
                     }
