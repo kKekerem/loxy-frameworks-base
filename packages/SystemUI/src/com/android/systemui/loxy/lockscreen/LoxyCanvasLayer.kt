@@ -317,9 +317,9 @@ class LoxyCanvasView(context: Context) : View(context) {
 
     // ------------------------------------------------------------------ AOD charging
 
-    // Loxy 144: no AOD battery in "notch" mode either (unset = "notch"): the island shows it
+    // Loxy 144: no AOD battery in "notch" mode (island only) or "off"
     private fun chargeAnimOn(): Boolean =
-        (Settings.Secure.getString(context.contentResolver, CHARGE_ANIM_KEY) ?: "notch").let {
+        (Settings.Secure.getString(context.contentResolver, CHARGE_ANIM_KEY) ?: "energy").let {
             it != "off" && it != "notch"
         }
 

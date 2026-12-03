@@ -69,6 +69,8 @@ class LoxyChargingEffectView(context: Context) : View(context), Choreographer.Fr
         val size: Float, var tx: Float = 0f, var ty: Float = 0f)
 
     private val dots = ArrayList<Dot>()
+    private val energy = LoxyEnergyRenderer(density)
+    private var emitTime = 0f
     private val random = Random(7)
     private var spawned = 0
     // Seconds of wall time spent in the "full" state (frame counts would depend on the
@@ -99,6 +101,8 @@ class LoxyChargingEffectView(context: Context) : View(context), Choreographer.Fr
         this.watts = watts
         finished = onFinished
         dots.clear()
+        energy.reset()
+        emitTime = 0f
         spawned = 0
         hold = 0f
         startFrame = 0L
@@ -134,55 +138,22 @@ class LoxyChargingEffectView(context: Context) : View(context), Choreographer.Fr
     }
 
     private fun stepEnergy(dt: Float, wall: Float) {
+        // Item 148: energy rises from the port while the field grows; sparks are emitted for EMIT_SECONDS,
+        // then the field sinks back once every spark has faded (or reached the lock screen battery).
         val w = width.toFloat()
         val h = height.toFloat()
         val px = w * portX
         val py = h * portY
-        val full = fill.value() > 0.97f
-        val total = if (maxHeightFraction <= 0f) 0 else 70
-        if (full && spawned < total) {
-            repeat(3) {
-                if (spawned >= total) return@repeat
-                val x = px + (random.nextFloat() - 0.5f) * w * 0.5f
-                val d = Dot(x, py - 6 * density, (random.nextFloat() - 0.5f) * 30 * density,
-                    -(140 + random.nextFloat() * 160) * density, 1f,
-                    (1.6f + random.nextFloat() * 2.2f) * density)
-                if (onLock) {
-                    d.tx = w / 2f
-                    d.ty = h * 0.5f
-                }
-                dots.add(d)
-                spawned++
-            }
-        }
-        val ceiling = py - h * maxHeightFraction
-        val it = dots.iterator()
-        while (it.hasNext()) {
-            val d = it.next()
-            if (onLock) {
-                // Spring-like pull towards the centre battery.
-                val ax = (d.tx - d.x) * 6f - d.vx * 2.2f
-                val ay = (d.ty - d.y) * 6f - d.vy * 2.2f
-                d.vx += ax * dt
-                d.vy += ay * dt
-                d.x += d.vx * dt
-                d.y += d.vy * dt
-                val dist = kotlin.math.hypot(d.tx - d.x, d.ty - d.y)
-                if (dist < 18 * density) d.life -= dt * 3f
-                d.life -= dt * 0.25f // never longer than about 4 s
-            } else {
-                d.vy *= (1f - 0.6f * dt) // slight drag
-                d.x += d.vx * dt
-                d.y += d.vy * dt
-                val progress = ((py - d.y) / max(1f, py - ceiling)).coerceIn(0f, 1.2f)
-                // The drag stops slow dots below the ceiling: they also fade with age.
-                d.life = min(1f - progress, d.life - dt * 0.4f)
-            }
-            if (d.life <= 0f) it.remove()
-        }
-        if (full && spawned >= total && dots.isEmpty()) {
+        val f = fill.value()
+        val emitting = maxHeightFraction > 0f && emitTime < EMIT_SECONDS && f > 0.15f
+        if (emitting) emitTime += wall
+        val tx = if (onLock) w / 2f else Float.NaN
+        val ty = if (onLock) h * 0.5f else Float.NaN
+        energy.step(dt, w, px, py, py - h * maxHeightFraction, if (emitting) f else 0f, tx, ty)
+        val done = maxHeightFraction <= 0f || emitTime >= EMIT_SECONDS
+        if (done && f > 0.97f && energy.isEmpty() || done && hold > 0f) {
             hold += wall
-            if (hold > (if (onLock) 1.2f else 0.2f)) {
+            if (hold > (if (onLock) 1.4f else 0.35f)) {
                 if (fill.value() > 0.01f) fill.animateTo(0f) else finish()
             }
         }
@@ -318,26 +289,11 @@ class LoxyChargingEffectView(context: Context) : View(context), Choreographer.Fr
     private fun drawEnergy(c: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()
-        val px = w * portX
-        val py = h * portY
         val f = fill.value().coerceIn(0f, 1f)
-        if (f > 0.005f) {
-            val radius = w * (0.25f + 0.25f * f)
-            glowPaint.shader = RadialGradient(px, py, radius,
-                intArrayOf(withAlpha(green, (220 * f).toInt()), withAlpha(green, (90 * f).toInt()),
-                    Color.TRANSPARENT),
-                floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
-            c.drawRect(0f, py - radius, w, h, glowPaint)
-            // Bright edge line along the bottom of the screen.
-            linePaint.strokeWidth = 3 * density
-            linePaint.color = withAlpha(green, (255 * f).toInt())
-            c.drawLine(px - w * 0.3f * f, py - 1.5f * density, px + w * 0.3f * f, py - 1.5f * density, linePaint)
-        }
-        for (d in dots) {
-            dotPaint.color = withAlpha(green, (255 * d.life.coerceIn(0f, 1f)).toInt())
-            c.drawCircle(d.x, d.y, d.size, dotPaint)
-        }
-        if (onLock) drawCenterBattery(c, f)
+        val base = h * portY
+        energy.drawField(c, w, h, w * portX, base, max(64f * density, h * maxHeightFraction * 0.42f), f, phase)
+        energy.drawSparks(c, phase)
+        if (onLock) energy.drawBattery(c, w / 2f, h * 0.5f, level, f, phase, textPaint, watts)
     }
 
     private fun drawCenterBattery(c: Canvas, alpha: Float) {
@@ -405,5 +361,7 @@ class LoxyChargingEffectView(context: Context) : View(context), Choreographer.Fr
 
     private companion object {
         const val MAX_RUN_NANOS = 20_000_000_000L
+        /** Item 148: seconds of spark emission. */
+        const val EMIT_SECONDS = 2.4f
     }
 }
