@@ -658,7 +658,9 @@ public class KeyguardIndicationController {
     }
 
     private void updateLockScreenBatteryMsg(boolean animate) {
-        if (mPowerPluggedIn || mEnableBatteryDefender) {
+        // Loxy 144: in "notch" mode the island shows charging; AOSP's own charging text stays hidden
+        if ((mPowerPluggedIn || mEnableBatteryDefender) && !(mPowerPluggedIn && !mEnableBatteryDefender
+                && "notch".equals(loxyChargeMode()))) {
             String powerIndication = computePowerIndication();
             if (DEBUG_CHARGING_SPEED) {
                 powerIndication += ",  " + (mChargingWattage / 1000) + " mW";
@@ -1233,8 +1235,14 @@ public class KeyguardIndicationController {
 
     /** Loxy: the AOD charging battery is drawn (LoxyCanvasLayer) unless the effect is off. */
     private boolean loxyAodChargeShown() {
-        return !"off".equals(android.provider.Settings.Secure.getString(
-                mContext.getContentResolver(), "loxy_charge_anim"));
+        return !"off".equals(loxyChargeMode());
+    }
+
+    /** Loxy: Settings > Loxy UI > Motion > Charging ("notch" when unset, item 144). */
+    private String loxyChargeMode() {
+        String m = android.provider.Settings.Secure.getString(mContext.getContentResolver(),
+                "loxy_charge_anim");
+        return m == null ? "notch" : m;
     }
 
     /**

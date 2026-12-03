@@ -176,9 +176,10 @@ constructor(
     private fun updateLoxyGlow(plugged: Boolean) {
         val mode =
             android.provider.Settings.Secure.getString(context.contentResolver, "loxy_charge_anim")
-                ?: "energy"
+                ?: "notch"
         val wireless = batteryController.isPluggedInWireless || batteryController.isChargingSourceDock
-        if (plugged && mode != "off" && !wireless) {
+        // Loxy 144: "notch" = the island shows charging from the notch, nothing full screen here
+        if (plugged && mode != "off" && mode != "notch" && !wireless) {
             val view =
                 loxyGlow
                     ?: LoxyChargeGlowView(context, normalizedPortPosX).also {
@@ -269,8 +270,9 @@ constructor(
     fun startRipple() {
         val loxyMode =
             android.provider.Settings.Secure.getString(context.contentResolver, "loxy_charge_anim")
-                ?: "energy"
-        if (loxyMode == "off") return
+                ?: "notch"
+        // Loxy 144-145: no ripple or overlay in "notch" mode (the island shows charging from the notch)
+        if (loxyMode == "off" || loxyMode == "notch") return
         if (loxyMode != "crystal") {
             startLoxyEffect(loxyMode)
             uiEventLogger.log(WiredChargingRippleEvent.CHARGING_RIPPLE_PLAYED)

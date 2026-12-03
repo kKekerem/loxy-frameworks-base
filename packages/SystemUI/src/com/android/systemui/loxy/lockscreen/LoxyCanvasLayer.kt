@@ -317,8 +317,11 @@ class LoxyCanvasView(context: Context) : View(context) {
 
     // ------------------------------------------------------------------ AOD charging
 
+    // Loxy 144: no AOD battery in "notch" mode either (unset = "notch"): the island shows it
     private fun chargeAnimOn(): Boolean =
-        Settings.Secure.getString(context.contentResolver, CHARGE_ANIM_KEY) != "off"
+        (Settings.Secure.getString(context.contentResolver, CHARGE_ANIM_KEY) ?: "notch").let {
+            it != "off" && it != "notch"
+        }
 
     private fun updateChargeLoop() {
         val show = isAttachedToWindow && aod && state.plugged && layout != null && chargeAnimOn()
