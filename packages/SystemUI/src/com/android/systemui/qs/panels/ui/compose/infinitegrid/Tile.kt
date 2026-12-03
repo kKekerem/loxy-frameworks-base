@@ -86,6 +86,7 @@ import com.android.systemui.compose.modifiers.sysuiResTag
 import com.android.systemui.haptics.msdl.qs.TileHapticsViewModel
 import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.loxy.qs.LoxyQsTiles
+import com.android.systemui.loxy.qs.loxyTileGlass
 import com.android.systemui.qs.flags.QsDetailedView
 import com.android.systemui.qs.panels.ui.compose.BounceableInfo
 import com.android.systemui.qs.panels.ui.compose.Tooltip
@@ -170,7 +171,9 @@ fun ContentScope.Tile(
                 tile.state.collect { value = it.toIconProvider() }
             }
 
-        val colors = TileDefaults.loxyColorForState(uiState, iconOnly)
+        val colors = TileDefaults.loxyColorForState(uiState, iconOnly, tile.spec.spec)
+        // Loxy item 141: liquid glass behind the tile (round for small controls)
+        val loxyGlassRadius = TileDefaults.tileRadius(uiState)
         val hapticsViewModel: TileHapticsViewModel =
             rememberViewModel(traceName = "TileHapticsViewModel") {
                 tileHapticsViewModelFactory.create(tile)
@@ -229,6 +232,7 @@ fun ContentScope.Tile(
                 hapticsViewModel = hapticsViewModel,
                 modifier =
                     modifier
+                        .loxyTileGlass(iconOnly, loxyGlassRadius)
                         .then(surfaceRevealModifier)
                         .borderOnFocus(
                             color = MaterialTheme.colorScheme.secondary,
@@ -614,11 +618,12 @@ private object TileDefaults {
 
     /** Loxy: LTD colours (accent when active, LTD card otherwise) on top of the stock ones. */
     @Composable
-    fun loxyColorForState(uiState: TileUiState, iconOnly: Boolean): TileColors =
+    fun loxyColorForState(uiState: TileUiState, iconOnly: Boolean, spec: String? = null): TileColors =
         LoxyQsTiles.tileColors(
             stock = getColorForState(uiState, iconOnly),
             visualState = uiState.visualState,
             dualTarget = uiState.handlesToggleClick && !iconOnly,
+            spec = spec,
         )
 
     @Composable

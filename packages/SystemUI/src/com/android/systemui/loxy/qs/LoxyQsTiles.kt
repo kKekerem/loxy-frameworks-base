@@ -50,14 +50,16 @@ object LoxyQsTiles {
     const val SHAPE_CIRCLE = "circle"
     const val SHAPE_PILL = "pill"
     const val SHAPE_ROUNDED = "rounded"
+    /** Item 141: round small controls, capsule wide controls, round icon wells (default). */
+    const val SHAPE_IOS = "ios"
 
     private val CAPSULE = 1000.dp
 
     @Composable
     fun tileCornerRadius(@Suppress("UNUSED_PARAMETER") stock: Dp): Dp {
-        val shape by rememberLoxyString(LoxyKeys.QS_TILE_SHAPE, SHAPE_SQUIRCLE)
+        val shape by rememberLoxyString(LoxyKeys.QS_TILE_SHAPE, SHAPE_IOS)
         return when (shape) {
-            SHAPE_PILL, SHAPE_CIRCLE -> CAPSULE
+            SHAPE_PILL, SHAPE_CIRCLE, SHAPE_IOS -> CAPSULE
             SHAPE_ROUNDED -> 16.dp
             else -> LoxyDesign.RADIUS_M.dp
         }
@@ -65,9 +67,9 @@ object LoxyQsTiles {
 
     @Composable
     fun iconCornerRadius(@Suppress("UNUSED_PARAMETER") stock: Dp): Dp {
-        val shape by rememberLoxyString(LoxyKeys.QS_TILE_SHAPE, SHAPE_SQUIRCLE)
+        val shape by rememberLoxyString(LoxyKeys.QS_TILE_SHAPE, SHAPE_IOS)
         return when (shape) {
-            SHAPE_CIRCLE -> CAPSULE
+            SHAPE_CIRCLE, SHAPE_IOS -> CAPSULE
             SHAPE_ROUNDED -> 12.dp
             else -> LoxyDesign.RADIUS_S.dp
         }
@@ -98,32 +100,41 @@ object LoxyQsTiles {
      * disabled look stays recognisable).
      */
     @Composable
-    fun tileColors(stock: TileColors, visualState: Int, dualTarget: Boolean): TileColors {
+    fun tileColors(
+        stock: TileColors,
+        visualState: Int,
+        dualTarget: Boolean,
+        spec: String? = null,
+    ): TileColors {
         val c = rememberLoxyColors()
+        // Item 141: the control's own colour when on; white / yellow controls get a dark glyph.
+        val on = activeColor(spec) ?: c.accent
+        val ink = if (on == WHITE || on == YELLOW) Color(0xE6000000) else c.onAccent
         // Glass tiles on the transparent panel (11 Nov); the accent only marks "on".
         val card = c.glass
         return when (visualState) {
             Tile.STATE_ACTIVE ->
                 if (dualTarget) {
                     TileColors(
-                        background = card,
-                        iconBackground = c.accent,
+                        background = Color.Transparent,
+                        iconBackground = on,
                         label = c.text1,
                         secondaryLabel = c.text2,
-                        icon = c.onAccent,
+                        icon = ink,
                     )
                 } else {
                     TileColors(
-                        background = c.accent,
-                        iconBackground = c.accent,
-                        label = c.onAccent,
-                        secondaryLabel = c.onAccent.copy(alpha = 0.78f),
-                        icon = c.onAccent,
+                        background = on,
+                        iconBackground = on,
+                        label = ink,
+                        secondaryLabel = ink.copy(alpha = 0.78f),
+                        icon = ink,
                     )
                 }
             Tile.STATE_INACTIVE ->
                 TileColors(
-                    background = card,
+                    // Item 141: the glass is drawn behind the tile (loxyTileGlass)
+                    background = Color.Transparent,
                     iconBackground = if (dualTarget) c.glassPressed else Color.Transparent,
                     label = c.text1,
                     secondaryLabel = c.text2,
@@ -132,4 +143,25 @@ object LoxyQsTiles {
             else -> stock
         }
     }
+
+    private val BLUE = Color(0xFF0A84FF)
+    private val GREEN = Color(0xFF30D158)
+    private val INDIGO = Color(0xFF5E5CE6)
+    private val ORANGE = Color(0xFFFF9F0A)
+    private val YELLOW = Color(0xFFFFD60A)
+    private val RED = Color(0xFFFF453A)
+    private val WHITE = Color(0xFFFFFFFF)
+
+    /** Item 141: colour of an active control by its tile spec (null = the user's accent). */
+    fun activeColor(spec: String?): Color? =
+        when (spec) {
+            "internet", "wifi", "bt", "location", "cast", "nfc", "qr_code_scanner" -> BLUE
+            "hotspot", "cell", "mobile_data", "saver" -> GREEN
+            "dnd", "modes", "priority_modes" -> INDIGO
+            "airplane", "night", "alarm", "timer", "onehanded" -> ORANGE
+            "battery" -> YELLOW
+            "flashlight", "dark", "color_inversion", "inversion" -> WHITE
+            "screenrecord", "rotation", "mictoggle", "cameratoggle" -> RED
+            else -> null
+        }
 }
