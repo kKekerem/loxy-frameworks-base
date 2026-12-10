@@ -125,6 +125,62 @@ public class DozeScreenBrightness extends BroadcastReceiver implements DozeMachi
      */
     private int mDebugBrightnessBucket = -1;
 
+    // ------------------------------------------------------------------ Loxy: AOD brightness
+    // User, 10 Dec 2026: "aodda ... karanlık olunca da [ekran kapanıyor]". This LCD has no doze
+    // brightness sensor table and its default doze brightness is 0.0 (backlight level 1, black to
+    // the eye), so 4 s after the AOD starts (display state DOZE) it looked switched off — worst in
+    // the dark. Like Apple's always-on display, the AOD now follows the room's light: dimmer in a
+    // dark room, brighter in daylight, never black.
+    private static final float[] LOXY_LUX = {2f, 15f, 80f, 400f, 1500f};
+    private static final float[] LOXY_AOD_BRIGHTNESS = {0.012f, 0.025f, 0.05f, 0.11f, 0.2f, 0.32f};
+    /** The dimmest AOD the backlight still shows. */
+    private static final float LOXY_AOD_MIN = 0.012f;
+    private boolean mLoxyLightRegistered;
+    private int mLoxyBucket = -1;
+    private final SensorEventListener mLoxyLight = new SensorEventListener() {
+        @Override
+        public void onSensorChanged(SensorEvent e) {
+            float lux = e.values[0];
+            int b = 0;
+            while (b < LOXY_LUX.length && lux >= LOXY_LUX[b]) b++;
+            // a little hysteresis: one bucket down only below 70 % of its edge
+            if (mLoxyBucket >= 0 && b == mLoxyBucket - 1 && lux >= LOXY_LUX[b] * 0.7f) return;
+            if (b == mLoxyBucket) return;
+            mLoxyBucket = b;
+            loxyApply();
+        }
+
+        @Override
+        public void onAccuracyChanged(Sensor sensor, int accuracy) {
+        }
+    };
+
+    private boolean loxyOwnsBrightness() {
+        return !isLightSensorPresent();
+    }
+
+    private void loxySetLight(boolean on) {
+        if (!loxyOwnsBrightness()) return;
+        if (on && !mLoxyLightRegistered) {
+            Sensor s = mContext.getSystemService(SensorManager.class)
+                    .getDefaultSensor(Sensor.TYPE_LIGHT);
+            if (s == null) return;
+            mLoxyLightRegistered = mSensorManager.registerListener(mLoxyLight, s,
+                    SensorManager.SENSOR_DELAY_NORMAL, mHandler);
+        } else if (!on && mLoxyLightRegistered) {
+            mSensorManager.unregisterListener(mLoxyLight);
+            mLoxyLightRegistered = false;
+            mLoxyBucket = -1;
+        }
+    }
+
+    private void loxyApply() {
+        if (mLoxyBucket < 0 || mPaused || mScreenOff) return;
+        float b = LOXY_AOD_BRIGHTNESS[Math.min(mLoxyBucket, LOXY_AOD_BRIGHTNESS.length - 1)];
+        mDozeLog.d("Loxy: AOD brightness " + b + " (light bucket " + mLoxyBucket + ")");
+        mDozeService.setDozeScreenBrightness(b);
+    }
+
     @Inject
     @SuppressLint("AndroidFrameworkRequiresPermission")
     public DozeScreenBrightness(
@@ -194,14 +250,17 @@ public class DozeScreenBrightness extends BroadcastReceiver implements DozeMachi
             case DOZE_AOD_DOCKED:
             case DOZE_AOD_MINMODE:
                 setLightSensorEnabled(true);
+                loxySetLight(true);
                 break;
             case DOZE:
             case DOZE_SUSPEND_TRIGGERS:
                 setLightSensorEnabled(false);
+                loxySetLight(false);
                 resetBrightnessToDefault();
                 break;
             case DOZE_AOD_PAUSED:
                 setLightSensorEnabled(false);
+                loxySetLight(false);
                 break;
             case FINISH:
                 onDestroy();
@@ -216,6 +275,7 @@ public class DozeScreenBrightness extends BroadcastReceiver implements DozeMachi
     private void onDestroy() {
         stopListeningForWallpaperSupportsAmbientMode();
         setLightSensorEnabled(false);
+        loxySetLight(false);
         mDevicePostureController.removeCallback(mDevicePostureCallback);
         if (SceneContainerFlag.isEnabled()) {
             mDozeHost.setAodDimmingScrim(0f);
@@ -323,8 +383,11 @@ public class DozeScreenBrightness extends BroadcastReceiver implements DozeMachi
     }
 
     private void resetBrightnessToDefault() {
-        mDozeService.setDozeScreenBrightness(clampToDimBrightnessForScreenOff(
-                clampToUserSettingOrAutoBrightness(mDefaultDozeBrightness)));
+        float b = clampToDimBrightnessForScreenOff(
+                clampToUserSettingOrAutoBrightness(mDefaultDozeBrightness));
+        // Loxy: never the black level 0.0 (see LOXY_AOD_MIN); the light sensor refines it
+        if (loxyOwnsBrightness()) b = Math.max(b, LOXY_AOD_MIN);
+        mDozeService.setDozeScreenBrightness(b);
         mDozeHost.setAodDimmingScrim(0f);
         mDozeHost.setAodWallpaperDimmingScrim(0f);
     }

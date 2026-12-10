@@ -401,7 +401,102 @@ public class DozeTriggers implements DozeMachine.Part {
     /** |z| of gravity (m/s^2) above which the phone lies flat: within ~26 degrees. */
     private static final float LOXY_FLAT_MIN_Z = 8.8f;
     private boolean mLoxyFlatPaused;
+    /** Gravity on the screen axis from the last sample (m/s^2; + face up, - face down). */
+    private float mLoxyLastZ;
     private boolean mLoxyStationaryArmed;
+
+    // ------------------------------------------------------------------ Loxy: pocket, not a hand
+    // User, 10 Dec 2026: "aodda el yakınlık sensörüne gidince ekran hemen kapanıyo". A hand over
+    // the sensor (reaching for the phone, a wave) no longer pauses the AOD. Covered for
+    // LOXY_POCKET_MS without a break and not lying face up (a phone in a pocket or bag stands
+    // upright or lies face down): then it pauses, as Apple's always-on display does in a pocket.
+    private static final long LOXY_POCKET_MS = 3000;
+    /** Gravity on the screen axis above this (m/s^2) is lying face up: a hand, not a pocket. */
+    private static final float LOXY_POCKET_MAX_Z = 6.0f;
+    private static final String LOXY_POCKET_TAG = "DozeTriggers.pocket";
+    private boolean mLoxyNear;
+    private boolean mLoxyPocketSampling;
+    private final android.hardware.SensorEventListener mLoxyPocketAccel =
+            new android.hardware.SensorEventListener() {
+                @Override
+                public void onSensorChanged(android.hardware.SensorEvent e) {
+                    if (!mLoxyPocketSampling) return;
+                    loxyPocketEnd();
+                    loxyPocketDecide(e.values[2]);
+                }
+
+                @Override
+                public void onAccuracyChanged(android.hardware.Sensor sensor, int accuracy) {}
+            };
+    private final Runnable mLoxyPocketTimeout = () -> {
+        if (mLoxyPocketSampling) {
+            loxyPocketEnd();
+            loxyPocketDecide(0f); // no reading: covered this long counts as a pocket
+        }
+    };
+
+    /** Holds the processor through the LOXY_POCKET_MS wait (the AOD lets it sleep otherwise). */
+    private boolean mLoxyWaitHeld;
+    private final Runnable mLoxyPocketWait = () -> {
+        loxyPocketSample();
+        loxyReleaseWait();
+    };
+
+    private void loxyReleaseWait() {
+        if (mLoxyWaitHeld) {
+            mLoxyWaitHeld = false;
+            mWakeLock.release(LOXY_POCKET_TAG);
+        }
+    }
+
+    private void loxyNear(boolean near) {
+        mLoxyNear = near;
+        android.os.Handler h = mContext.getMainThreadHandler();
+        h.removeCallbacks(mLoxyPocketWait);
+        loxyReleaseWait();
+        if (near) {
+            mWakeLock.acquire(LOXY_POCKET_TAG);
+            mLoxyWaitHeld = true;
+            h.postDelayed(mLoxyPocketWait, LOXY_POCKET_MS);
+        } else {
+            loxyPocketEnd();
+        }
+    }
+
+    private void loxyPocketSample() {
+        if (!mLoxyNear || mMachine == null || mLoxyPocketSampling) return;
+        if (mMachine.getState() != DozeMachine.State.DOZE_AOD) return;
+        android.hardware.Sensor acc =
+                mSensorManager.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER);
+        if (acc == null) {
+            loxyPocketDecide(0f);
+            return;
+        }
+        mLoxyPocketSampling = true;
+        mWakeLock.acquire(LOXY_POCKET_TAG);
+        mSensorManager.registerListener(mLoxyPocketAccel, acc,
+                android.hardware.SensorManager.SENSOR_DELAY_NORMAL);
+        mContext.getMainThreadHandler().postDelayed(mLoxyPocketTimeout, 1500);
+    }
+
+    private void loxyPocketEnd() {
+        if (!mLoxyPocketSampling) return;
+        mLoxyPocketSampling = false;
+        mContext.getMainThreadHandler().removeCallbacks(mLoxyPocketTimeout);
+        mSensorManager.unregisterListener(mLoxyPocketAccel);
+        mWakeLock.release(LOXY_POCKET_TAG);
+    }
+
+    private void loxyPocketDecide(float z) {
+        if (!mLoxyNear || mMachine == null) return;
+        if (mMachine.getState() != DozeMachine.State.DOZE_AOD) return;
+        if (z > LOXY_POCKET_MAX_Z) {
+            mDozeLog.d("Loxy: covered but face up (z " + z + "), AOD stays");
+            return;
+        }
+        mDozeLog.d("Loxy: covered " + LOXY_POCKET_MS + " ms (z " + z + "), in a pocket, pausing AOD");
+        mMachine.requestState(DozeMachine.State.DOZE_AOD_PAUSING);
+    }
     private boolean mLoxyMotionArmed;
     private boolean mLoxySampling;
 
@@ -428,6 +523,7 @@ public class DozeTriggers implements DozeMachine.Part {
                 @Override
                 public void onSensorChanged(android.hardware.SensorEvent e) {
                     if (!mLoxySampling) return;
+                    mLoxyLastZ = e.values[2];
                     loxyEndSample();
                     loxyOnFlatSample(Math.abs(e.values[2]) >= LOXY_FLAT_MIN_Z);
                 }
@@ -480,9 +576,10 @@ public class DozeTriggers implements DozeMachine.Part {
 
     private void loxyOnFlatSample(boolean flat) {
         if (mMachine == null) return;
-        if (flat && mMachine.getState() == DozeMachine.State.DOZE_AOD) {
+        // 10 Dec (Apple's always-on display): face down pauses it, face up on a table it stays on
+        if (flat && mLoxyLastZ < 0f && mMachine.getState() == DozeMachine.State.DOZE_AOD) {
             mLoxyFlatPaused = true;
-            mDozeLog.d("Loxy: lying flat, pausing AOD");
+            mDozeLog.d("Loxy: lying face down, pausing AOD");
             mMachine.requestState(DozeMachine.State.DOZE_AOD_PAUSING);
         }
         // Flat or not: the next movement re-evaluates (picked up, or put down flat later).
@@ -518,6 +615,7 @@ public class DozeTriggers implements DozeMachine.Part {
             mLoxyMotionArmed = false;
         }
         mLoxyFlatPaused = false;
+        loxyNear(false);
     }
 
     private void onProximityFar(boolean far) {
@@ -543,12 +641,13 @@ public class DozeTriggers implements DozeMachine.Part {
             mDozeHost.onIgnoreTouchWhilePulsing(near);
         }
 
+        loxyNear(near);
         if (far && (paused || pausing) && !mLoxyFlatPaused) {
             mDozeLog.d("Prox FAR, unpausing AOD");
             mMachine.requestState(DozeMachine.State.DOZE_AOD);
         } else if (near && aod) {
-            mDozeLog.d("Prox NEAR, starting pausing AOD countdown");
-            mMachine.requestState(DozeMachine.State.DOZE_AOD_PAUSING);
+            // Loxy: no pause on a hand; loxyNear() pauses only a pocket (see above)
+            mDozeLog.d("Loxy: prox NEAR, pocket check in " + LOXY_POCKET_MS + " ms");
         }
     }
 
