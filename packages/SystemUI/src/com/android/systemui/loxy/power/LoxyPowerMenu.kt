@@ -118,11 +118,17 @@ class LoxyPowerMenu(
         attrs.layoutInDisplayCutoutMode =
             WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
         attrs.dimAmount = LoxyMaterials.dimAmount(LoxyMaterial.POWER, 0.6f)
-        if (LoxyMaterials.wantsBackdropBlur(LoxyMaterial.POWER)) {
-            attrs.flags = attrs.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
-            attrs.setBlurBehindRadius(LoxyMaterials.blurRadiusPx(LoxyMaterial.POWER, 0))
-        }
         window.attributes = attrs
+        // 215e-3 (16 Dec): the blur is the window's lowest child layer, not FLAG_BLUR_BEHIND, so the system
+        // glass of the pills (one layer above it) bends the blurred scene instead of being frosted by it.
+        com.android.internal.loxy.LoxyMaterial.setWindowBlur(
+            window.decorView,
+            if (LoxyMaterials.wantsBackdropBlur(LoxyMaterial.POWER)) {
+                LoxyMaterials.blurRadiusPx(LoxyMaterial.POWER, 0)
+            } else {
+                0
+            },
+        )
     }
 
     // ------------------------------------------------------------------------------------ side
@@ -163,7 +169,7 @@ class LoxyPowerMenu(
                 gravity = Gravity.CENTER_VERTICAL
                 minimumHeight = dp(56f)
                 setPaddingRelative(dp(18f), dp(10f), dp(22f), dp(10f))
-                background = glass(dp(28f).toFloat())
+                systemGlassOn(this, dp(28f).toFloat())
                 isClickable = true
                 isFocusable = true
                 contentDescription = entry.label
@@ -244,7 +250,7 @@ class LoxyPowerMenu(
                 minWidth = dp(140f)
                 minHeight = dp(52f)
                 setPaddingRelative(dp(28f), 0, dp(28f), 0)
-                background = glass(dp(26f).toFloat())
+                systemGlassOn(this, dp(26f).toFloat())
                 isClickable = true
                 isFocusable = true
                 setOnClickListener { dismiss() }
@@ -274,7 +280,7 @@ class LoxyPowerMenu(
             }
         // A tonal tile (M3 shape family "large", drawn as a Loxy squircle) rather than a disc.
         val tile =
-            FrameLayout(context).apply { background = glass(dp(24f).toFloat()) }
+            FrameLayout(context).apply { systemGlassOn(this, dp(24f).toFloat()) }
         tile.addView(
             icon(entry, dp(28f), Color.WHITE),
             FrameLayout.LayoutParams(dp(28f), dp(28f), Gravity.CENTER),
@@ -301,6 +307,16 @@ class LoxyPowerMenu(
         dismiss()
         // Let the window go away first (screenshots, shutdown UI...).
         handler.post { entry.action.run() }
+    }
+
+    /**
+     * 215e-3 (16 Dec): the system glass of the "dugme" place on [v] (the user's kind for buttons in Loxy UI); the
+     * drawn tint stays only where that place is off.
+     */
+    private fun systemGlassOn(v: View, radius: Float) {
+        val d = glass(radius)
+        v.background = d
+        (d as? LoxySquircleDrawable)?.systemGlass = LoxyMaterials.systemGlass(v, POWER_GLASS_PLACE)
     }
 
     private fun glass(radius: Float): Drawable =
@@ -355,7 +371,7 @@ class LoxyPowerMenu(
         )
     }
 
-    /** Pressing [target] shrinks [view] a little; letting go it springs back past its size. */
+    /** Pressing [target] swells [view] like the system button; letting go it springs back past its size. */
     private fun pressSpring(target: View, view: View) {
         val force = SpringForce(1f).setStiffness(PRESS_STIFFNESS).setDampingRatio(PRESS_DAMPING)
         val sx = SpringAnimation(view, DynamicAnimation.SCALE_X).setSpring(force)
@@ -425,10 +441,20 @@ class LoxyPowerMenu(
                     invalidate()
                 }
 
+        // 215e-3: the track is system glass (a capsule outline); the drawn track only when the place is off
+        private val trackGlass: Boolean
+
         init {
             isClickable = true
             isFocusable = true
             contentDescription = entry.label
+            outlineProvider =
+                object : android.view.ViewOutlineProvider() {
+                    override fun getOutline(view: View, outline: android.graphics.Outline) {
+                        outline.setRoundRect(0, 0, view.width, view.height, view.height / 2f)
+                    }
+                }
+            trackGlass = LoxyMaterials.systemGlass(this, POWER_GLASS_PLACE)
         }
 
         private val inset: Float
@@ -448,8 +474,10 @@ class LoxyPowerMenu(
         }
 
         override fun onDraw(canvas: Canvas) {
-            canvas.drawPath(trackPath, trackPaint)
-            canvas.drawPath(trackPath, rimPaint)
+            if (!trackGlass) {
+                canvas.drawPath(trackPath, trackPaint)
+                canvas.drawPath(trackPath, rimPaint)
+            }
             textPaint.alpha = ((1f - progress * 1.6f).coerceIn(0f, 1f) * 200).toInt()
             val fm = textPaint.fontMetrics
             canvas.drawText(
@@ -528,9 +556,13 @@ class LoxyPowerMenu(
     }
 
     companion object {
-        private const val PRESS_SCALE = 0.9f
-        private const val PRESS_STIFFNESS = 1500f
-        private const val PRESS_DAMPING = 0.55f
+        /** The system button's press (Stüdyo düğme v7, LoxyButton): swells 8.5 %, springs back past its size. */
+        private const val PRESS_SCALE = 1.085f
+        private const val PRESS_STIFFNESS = 700f
+        private const val PRESS_DAMPING = 0.56f
+
+        /** 215e-3: the glass place of the power menu's buttons (LoxyMaterial.PLACES). */
+        private const val POWER_GLASS_PLACE = "dugme"
 
         const val STYLE_PILLS = "pills"
         const val STYLE_SLIDE = "slide"

@@ -162,6 +162,12 @@ constructor(
     dumpManager: DumpManager,
     private val minModeManager: Optional<MinModeManager>,
 ) : FlowDumperImpl(dumpManager) {
+    /** Loxy item 267d: 0 awake .. 1 on the AOD (the "orta" AOD fades everything but the clock with it). */
+    val loxyAodAmount: Flow<Float> =
+        keyguardTransitionInteractor.transitionValue(
+            com.android.systemui.keyguard.shared.model.KeyguardState.AOD
+        )
+
     val burnInLayerVisibility: Flow<Int> =
         keyguardTransitionInteractor.startedKeyguardTransitionStep
             .filter { it.to == AOD || it.to == LOCKSCREEN }

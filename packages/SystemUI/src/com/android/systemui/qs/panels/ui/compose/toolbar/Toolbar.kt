@@ -194,6 +194,9 @@ private fun IconButton(
     if (model == null) {
         return
     }
+    // Loxy (item 256, 16 Dec): Control Center's buttons are circles of the system glass ("denetim_merkezi"), as
+    // iOS 26's Control Center buttons (LOXY_SIVI_CAM_YERLERI.md B2 #19); AOSP drew bare icons.
+    val loxyGlass = com.android.systemui.loxy.qs.rememberLoxyTileSystemGlass()
     Expandable(
         color = Color.Unspecified,
         shape = CircleShape,
@@ -211,7 +214,7 @@ private fun IconButton(
         useModifierBasedImplementation = true,
     ) {
         val protectionColor =
-            if (useIconColorProtection) {
+            if (useIconColorProtection && !loxyGlass) {
                 LocalAndroidColorScheme.current.surfaceEffect1
             } else {
                 Color.Transparent
@@ -222,6 +225,13 @@ private fun IconButton(
                     .background(color = protectionColor, shape = CircleShape),
             contentAlignment = Alignment.Center,
         ) {
+            if (loxyGlass) {
+                com.android.systemui.loxy.qs.LoxyTileSystemGlass(
+                    circle = true,
+                    radius = androidx.compose.ui.unit.Dp(1000f),
+                    modifier = Modifier.matchParentSize(),
+                )
+            }
             ToolbarIcon(
                 icon = model.icon,
                 modifier = Modifier.size(IconButtonDimensions.IconSize),
@@ -343,7 +353,8 @@ private object Toolbar {
 
 private object PowerMenuToggleButtonConstants {
     val DefaultCornerRadius = 16.dp
-    val SelectedCornerRadius = 4.dp
+    // Loxy (Anayasa: nothing square): AOSP's 4 dp corner made the selected button's corner nearly square.
+    val SelectedCornerRadius = 16.dp
     val PaddingStart = 8.dp
     val PaddingEnd = 4.dp
     val PaddingVertical = 4.dp

@@ -23,7 +23,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import com.android.systemui.res.R
-import com.google.android.material.materialswitch.MaterialSwitch
+import android.widget.Switch
 
 /**
  * The guts of a notification revealed when performing a long press, specifically for notifications
@@ -47,7 +47,7 @@ class BundledNotificationInfo(context: Context?, attrs: AttributeSet?) :
                 Adjustment.KEY_TYPE,
                 mSbn.packageName,
             )
-        val toggle = findViewById<MaterialSwitch>(R.id.feature_toggle)
+        val toggle = findViewById<Switch>(R.id.feature_toggle)
         toggle.isChecked = enabled
         toggle.setOnCheckedChangeListener { buttonView, isChecked ->
             val isAChange = isChecked != enabled

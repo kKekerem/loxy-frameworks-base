@@ -180,6 +180,14 @@ public class UiModeNightTile extends QSTileImpl<QSTile.BooleanState> implements
 
     @Override
     public Intent getLongClickIntent() {
+        // Loxy 226 (16 Dec): one setting, one place: the theme (light / dark / sun schedule / extra dark) lives in
+        // Loxy UI > Tema ve renk; Android's own dark theme page is not in the menus any more.
+        Intent loxy = new Intent().setClassName("com.android.settings",
+                "com.android.settings.Settings$LoxyDashboardActivity");
+        android.os.Bundle args = new android.os.Bundle();
+        args.putString("loxy_page", "loxy_page_appearance");
+        loxy.putExtra(":settings:show_fragment_args", args);
+        if (loxy.resolveActivity(mContext.getPackageManager()) != null) return loxy;
         return new Intent(Settings.ACTION_DARK_THEME_SETTINGS);
     }
 

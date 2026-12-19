@@ -5804,6 +5804,12 @@ public class View implements Drawable.Callback, KeyEvent.Callback,
     final RenderNode mRenderNode;
 
     /**
+     * Loxy OS: this view's material — the glass and the edge strip (null until asked for).
+     * @see #setLoxyGlass
+     */
+    private com.android.internal.loxy.LoxyMaterial mLoxyMaterial;
+
+    /**
      * Set to true when the view is sending hover accessibility events because it
      * is the innermost hovered view.
      */
@@ -20776,6 +20782,7 @@ public class View implements Drawable.Callback, KeyEvent.Callback,
             mOutlineProvider.getOutline(this, outline);
             mRenderNode.setOutline(outline);
         }
+        if (mLoxyMaterial != null) mLoxyMaterial.onOutlineChanged();
     }
 
     /**
@@ -23575,10 +23582,15 @@ public class View implements Drawable.Callback, KeyEvent.Callback,
             getViewRootImpl().dispatchCompatFakeFocus();
             mShouldFakeFocus = false;
         }
+
+        // Loxy OS: glass in a see-through window takes its layer over the windows behind
+        if (mLoxyMaterial != null) mLoxyMaterial.onAttached();
     }
 
     @UnsupportedAppUsage(maxTargetSdk = Build.VERSION_CODES.P)
     void dispatchDetachedFromWindow() {
+        // Loxy OS: the glass layer over other windows leaves with the view
+        if (mLoxyMaterial != null) mLoxyMaterial.onDetached();
         AttachInfo info = mAttachInfo;
         if (info != null) {
             int vis = info.mWindowVisibility;
@@ -24015,6 +24027,105 @@ public class View implements Drawable.Callback, KeyEvent.Callback,
             invalidateParentCaches();
             invalidateViewProperty(true, true);
         }
+    }
+
+    /**
+     * Loxy OS ("is glass"): makes this view glass. What is drawn behind it in its window is softened a little and
+     * bent by a lens at its rim, live, every frame; the view then draws over it. The view's outline is the glass's
+     * shape (a view without one gets a continuous-corner shape, never a square) and the view is clipped to it. A
+     * glass view always shows the edge strip ({@link #setLoxyEdge}). The look follows Loxy UI.
+     * @hide
+     */
+    @UnsupportedAppUsage
+    public void setLoxyGlass(boolean glass) {
+        if (mLoxyMaterial == null) {
+            if (!glass) return;
+            mLoxyMaterial = new com.android.internal.loxy.LoxyMaterial(this, mRenderNode);
+        }
+        mLoxyMaterial.setGlass(glass);
+    }
+
+    /**
+     * Loxy OS: whether this view is glass.
+     * @hide
+     */
+    @UnsupportedAppUsage
+    public boolean isLoxyGlass() {
+        return mLoxyMaterial != null && mLoxyMaterial.isGlass();
+    }
+
+    /**
+     * Loxy OS: the kind of glass — 0 none, 1 clear (no blur), 2 light blur (the default almost everywhere),
+     * 3 heavy blur (where text over it would be hard to read). Each kind's look is set in Loxy UI.
+     * @hide
+     */
+    @UnsupportedAppUsage
+    public void setLoxyGlassKind(int kind) {
+        if (mLoxyMaterial == null) {
+            if (kind <= 0) return;
+            mLoxyMaterial = new com.android.internal.loxy.LoxyMaterial(this, mRenderNode);
+        }
+        mLoxyMaterial.setKind(kind);
+    }
+
+    /**
+     * Loxy OS: the kind of glass in use now (0 when not glass).
+     * @hide
+     */
+    @UnsupportedAppUsage
+    public int getLoxyGlassKind() {
+        return mLoxyMaterial != null ? mLoxyMaterial.getKind() : 0;
+    }
+
+    /**
+     * Loxy OS: a coloured glass — the colour sits INSIDE the glass (Apple's prominent glass button), the backdrop
+     * still bends through it; 0 gives the neutral glass back. No effect while the view is not glass.
+     * @hide
+     */
+    @UnsupportedAppUsage
+    public void setLoxyGlassTint(@ColorInt int color) {
+        if (mLoxyMaterial == null) {
+            if (color == 0) return;
+            mLoxyMaterial = new com.android.internal.loxy.LoxyMaterial(this, mRenderNode);
+        }
+        mLoxyMaterial.setTint(color);
+    }
+
+    /**
+     * Loxy OS: glass whose kind the user chooses for this place in Loxy UI (for example "dock", "bildirim",
+     * "menu"; see com.android.internal.loxy.LoxyMaterial#PLACES). Null takes the glass off.
+     * @hide
+     */
+    @UnsupportedAppUsage
+    public void setLoxyGlassPlace(@Nullable String place) {
+        if (mLoxyMaterial == null) {
+            if (place == null) return;
+            mLoxyMaterial = new com.android.internal.loxy.LoxyMaterial(this, mRenderNode);
+        }
+        mLoxyMaterial.setPlace(place);
+    }
+
+    /**
+     * Loxy OS: the edge strip alone — a razor-thin, flat, semi-transparent strip along this view's outline, lit
+     * from the top left. Glass views have it anyway; this gives it to an object that is not glass.
+     * @hide
+     */
+    @UnsupportedAppUsage
+    public void setLoxyEdge(boolean edge) {
+        if (mLoxyMaterial == null) {
+            if (!edge) return;
+            mLoxyMaterial = new com.android.internal.loxy.LoxyMaterial(this, mRenderNode);
+        }
+        mLoxyMaterial.setEdge(edge);
+    }
+
+    /**
+     * Loxy OS: whether this view shows the edge strip.
+     * @hide
+     */
+    @UnsupportedAppUsage
+    public boolean isLoxyEdge() {
+        return mLoxyMaterial != null && mLoxyMaterial.isEdge();
     }
 
     /**
@@ -25533,6 +25644,9 @@ public class View implements Drawable.Callback, KeyEvent.Callback,
             // Step 6, draw decorations (foreground, scrollbars)
             onDrawForeground(canvas);
 
+            // Loxy OS: the edge strip of a material object, over everything it draws
+            if (mLoxyMaterial != null) mLoxyMaterial.drawEdge(canvas);
+
             // Step 7, draw the default focus highlight
             drawDefaultFocusHighlight(canvas);
 
@@ -25710,6 +25824,9 @@ public class View implements Drawable.Callback, KeyEvent.Callback,
 
         // Step 6, draw decorations (foreground, scrollbars)
         onDrawForeground(canvas);
+
+            // Loxy OS: the edge strip of a material object, over everything it draws
+            if (mLoxyMaterial != null) mLoxyMaterial.drawEdge(canvas);
 
         // Step 7, draw the default focus highlight
         drawDefaultFocusHighlight(canvas);
@@ -26273,6 +26390,7 @@ public class View implements Drawable.Callback, KeyEvent.Callback,
         }
 
         onSizeChanged(newWidth, newHeight, oldWidth, oldHeight);
+        if (mLoxyMaterial != null) mLoxyMaterial.onSizeChanged();
         if (mOverlay != null) {
             mOverlay.getOverlayView().setRight(newWidth);
             mOverlay.getOverlayView().setBottom(newHeight);

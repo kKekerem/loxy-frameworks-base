@@ -69,6 +69,8 @@ public class CheckBox extends CompoundButton {
 
     public CheckBox(Context context, AttributeSet attrs, int defStyleAttr, int defStyleRes) {
         super(context, attrs, defStyleAttr, defStyleRes);
+        // Loxy (item 273): the approved Stüdyo mark is the system's default check box mark.
+        com.android.internal.loxy.LoxyMark.apply(this, context, attrs, false);
     }
 
     @Override

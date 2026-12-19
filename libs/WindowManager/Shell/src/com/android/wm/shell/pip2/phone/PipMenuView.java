@@ -194,6 +194,10 @@ public class PipMenuView extends FrameLayout {
         });
 
         mActionsGroup = findViewById(R.id.actions_group);
+        // Loxy (item 254): the controls in glass
+        loxyGlass(mSettingsButton);
+        loxyGlass(mDismissButton);
+        loxyGlass(findViewById(R.id.expand_button));
         mBetweenActionPaddingLand = getResources().getDimensionPixelSize(
                 R.dimen.pip_between_action_padding_land);
         mDismissFadeOutDurationMs = context.getResources()
@@ -446,6 +450,7 @@ public class PipMenuView extends FrameLayout {
                     final PipMenuActionView actionView = (PipMenuActionView) inflater.inflate(
                             R.layout.pip2_menu_action, mActionsGroup, false);
                     mActionsGroup.addView(actionView);
+                    loxyGlass(actionView);
                 }
 
                 // Update the visibility of all views
@@ -619,6 +624,35 @@ public class PipMenuView extends FrameLayout {
                 return mDismissFadeOutDurationMs;
             default:
                 throw new IllegalStateException("Invalid animation type " + animationType);
+        }
+    }
+
+    /**
+     * Loxy (item 254, 16 Dec): the PiP controls are circles of the system glass of the "medya_kontrol" place (clear
+     * glass by default), as Apple's media controls over video (LOXY_SIVI_CAM_YERLERI.md B1 #13). The glass follows
+     * the buttons' fading alpha (the system glass multiplies the views' alpha).
+     */
+    private static void loxyGlass(View b) {
+        if (b == null) return;
+        try {
+            final float d = b.getResources().getDisplayMetrics().density;
+            b.setOutlineProvider(new android.view.ViewOutlineProvider() {
+                @Override
+                public void getOutline(View v, android.graphics.Outline o) {
+                    float s = Math.min(44f * d, Math.min(v.getWidth(), v.getHeight()));
+                    if (s < 1f) {
+                        o.setRoundRect(0, 0, 1, 1, 0.5f);
+                        o.setAlpha(0f);
+                        return;
+                    }
+                    int l = Math.round((v.getWidth() - s) / 2f);
+                    int t = Math.round((v.getHeight() - s) / 2f);
+                    o.setRoundRect(l, t, l + Math.round(s), t + Math.round(s), s / 2f);
+                }
+            });
+            b.setLoxyGlassPlace("medya_kontrol");
+        } catch (RuntimeException e) {
+            // optional look
         }
     }
 }

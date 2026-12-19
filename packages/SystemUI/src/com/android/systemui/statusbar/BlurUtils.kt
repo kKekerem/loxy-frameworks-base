@@ -144,9 +144,20 @@ constructor(
         updateTransactionApplier(viewRootImpl)
         val builder =
             SyncRtSurfaceTransactionApplier.SurfaceParams.Builder(viewRootImpl.surfaceControl)
+        // Loxy 215e-3c (16 Dec): the blur goes on the window's lowest child layer, under the window's system
+        // glass layers (they would be frosted by a blur on the window itself); the window keeps radius 0.
+        val loxyBlurLayer = com.android.internal.loxy.LoxyMaterial.windowBlurLayer(viewRootImpl.view)
+        val loxyBuilder =
+            loxyBlurLayer?.let { SyncRtSurfaceTransactionApplier.SurfaceParams.Builder(it) }
         if (shouldBlur(radius)) {
-            builder.withBackgroundBlurRadius(radius)
-            builder.withBackgroundBlurScale(scale)
+            if (loxyBuilder != null) {
+                loxyBuilder.withBackgroundBlurRadius(radius)
+                loxyBuilder.withBackgroundBlurScale(scale)
+                builder.withBackgroundBlurRadius(0)
+            } else {
+                builder.withBackgroundBlurRadius(radius)
+                builder.withBackgroundBlurScale(scale)
+            }
             if (lastAppliedBlur == 0 && radius != 0) {
                 Trace.instantForTrack(TRACE_TAG_APP, TRACK_NAME, "notifyRendererForGpuLoadUp")
                 viewRootImpl.notifyRendererForGpuLoadUp("applyBlur")
@@ -166,7 +177,11 @@ constructor(
             lastAppliedBlur = radius
         }
         builder.withOpaque(opaque)
-        transactionApplier.scheduleApply(builder.build())
+        if (loxyBuilder != null) {
+            transactionApplier.scheduleApply(builder.build(), loxyBuilder.build())
+        } else {
+            transactionApplier.scheduleApply(builder.build())
+        }
     }
 
     private fun updateTransactionApplier(viewRootImpl: ViewRootImpl) {

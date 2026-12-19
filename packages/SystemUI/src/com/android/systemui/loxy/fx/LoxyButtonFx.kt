@@ -12,7 +12,6 @@ import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.dagger.qualifiers.Main
 import com.android.systemui.loxy.LoxyPrefs
-import com.android.systemui.loxy.LoxyTheme
 import com.android.systemui.plugins.VolumeDialogController
 import com.android.systemui.power.domain.interactor.PowerInteractor
 import com.android.systemui.power.shared.model.WakeSleepReason
@@ -162,12 +161,22 @@ constructor(
             } catch (e: android.content.res.Resources.NotFoundException) {
                 0f
             }.takeIf { it > 0f } ?: (naturalH * 0.28f)
-        val ny =
+        // Item 52: the effect comes out at the key's real place — the user's calibration (Loxy UI > Hareket > Tuş
+        // konumları), else the device's ro.loxy.key_pos, else the Pixel layout (volume rocker under the power key).
+        val pixel =
             when (key) {
                 Key.POWER -> powerY / naturalH
                 Key.VOLUME_UP -> powerY / naturalH + 0.11f
                 Key.VOLUME_DOWN -> powerY / naturalH + 0.19f
-            }.coerceIn(0.05f, 0.95f)
+            }
+        val ny =
+            LoxyKeys.keyPos(
+                    context.contentResolver,
+                    key.id,
+                    android.os.SystemProperties.get(LoxyKeys.KEY_POS_PROP, ""),
+                    pixel,
+                )
+                .coerceIn(0.05f, 0.95f)
         // Natural right edge (nx = 1) mapped into the current rotation, plus the inward normal.
         val (ox, oy) = map(1f, ny, rotation, w, h)
         val (ix, iy) = map(0.98f, ny, rotation, w, h)
@@ -206,9 +215,9 @@ constructor(
                 LIQUID_DROP -> DROP
                 else -> FxRun.BURST
             }
-        val accent = LoxyTheme.accent(context)
+        // Items 34 / 52: no accent (no blue) in the key effect: white light with a soft neutral second tone.
         val run =
-            FxRun(runKey, variant, shader, bounds, ox, oy, half, accent, accent, script).apply {
+            FxRun(runKey, variant, shader, bounds, ox, oy, half, KEY_LIGHT, KEY_LIGHT_2, script).apply {
                 dirX = (ix - ox) / len
                 dirY = (iy - oy) / len
                 when (variant) {
@@ -243,6 +252,10 @@ constructor(
         }
 
     companion object {
+        /** Items 34 / 52: the key effect's light, never the accent. */
+        private const val KEY_LIGHT = 0xFFFFFFFF.toInt()
+        private const val KEY_LIGHT_2 = 0xFFD8D8DE.toInt()
+
         const val EDGE_GLOW = "edge_glow" // default
         const val RIPPLE = "ripple"
         const val LIQUID_DROP = "liquid_drop"

@@ -27,8 +27,8 @@ import com.loxy.common.LoxyKeys
  * - "oneui": separate rounded cards, medium gaps.
  * - "minimal": flat, tight cards with small corners.
  *
- * In the non-pixel styles every card is fully rounded (the "small" inner radius used between
- * stacked AOSP cards equals the outer one).
+ * In every style every card is fully rounded (the "small" inner radius used between stacked AOSP
+ * cards equals the outer one; item 62).
  */
 object LoxyNotifStyle {
     const val PIXEL = "pixel"
@@ -47,7 +47,7 @@ object LoxyNotifStyle {
         return when (style()) {
             IOS -> 26f * d
             ONEUI -> 24f * d
-            MINIMAL -> 10f * d
+            MINIMAL -> 20f * d // item 269: 10 dp read as square on a card
             else -> aospPx
         }
     }
@@ -55,7 +55,9 @@ object LoxyNotifStyle {
     /** Radius between adjacent cards; [aospPx] is `notification_corner_radius_small`. */
     @JvmStatic
     fun smallCornerRadius(res: Resources, aospPx: Float): Float =
-        if (isStock()) aospPx else cornerRadius(res, aospPx)
+        // Item 62 (16 Dec, "nothing square"): the AOSP small radius between stacked cards made the default style
+        // look square-cornered. Every card is fully rounded in every style, the stock one included.
+        cornerRadius(res, res.getDimension(com.android.systemui.res.R.dimen.notification_corner_radius))
 
     /** Gap between cards in px; [aospPx] is `notification_divider_height`. */
     @JvmStatic
@@ -65,7 +67,8 @@ object LoxyNotifStyle {
             IOS -> (10f * d).toInt()
             ONEUI -> (7f * d).toInt()
             MINIMAL -> (4f * d).toInt()
-            else -> aospPx
+            // item 62: fully rounded cards 2 dp apart read as pinched seams; at least 6 dp between them
+            else -> maxOf(aospPx, (6f * d).toInt())
         }
     }
 

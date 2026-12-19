@@ -342,26 +342,21 @@ private fun PinPadButton(
 ) {
     val isPressed by interactionSource.collectIsPressedAsState()
     val indication = LocalIndication.current.takeUnless { isPressed }
-
-    // Pin button animation specification is asymmetric: fast animation to the pressed state, and a
-    // slow animation upon release. Note that isPressed is guaranteed to be true for at least the
-    // press animation duration (see below in detectTapGestures).
-    val animEasing = if (isPressed) pinButtonPressedEasing else pinButtonReleasedEasing
-    val animDurationMillis =
-        (if (isPressed) pinButtonPressedDuration else pinButtonReleasedDuration).toInt(
-            DurationUnit.MILLISECONDS
-        )
+    // Loxy (item 255, 16 Dec): iOS 26's passcode keys are circles of Liquid Glass that light up from within when
+    // pressed. The keys are the system glass of the lock screen buttons' place ("kilit_dugme", Loxy UI); a pressed
+    // key stays a circle (AOSP morphed it into a rounded square: Anayasa, nothing square) and every change is a
+    // spring (Madde 24; AOSP used 100 / 420 ms tweens). Asymmetric as AOSP: quick in, softer out.
+    val loxyGlass = com.android.systemui.loxy.qs.rememberLoxyPlaceSystemGlass("kilit_dugme")
 
     // Fraction of the total height of the button that the corner radius should be. Note that a
     // value of 0.5 will make the button a perfect circle while any value below that will make it
     // into a square with rounded corners.
-    val cornerRadiusFraction: Float by
-        animateFloatAsState(
-            if (isAnimationEnabled && isPressed) 0.25f else 0.5f,
-            label = "PinButton round corners",
-            animationSpec = tween(animDurationMillis, easing = animEasing),
+    val cornerRadiusFraction = 0.5f
+    val colorAnimationSpec: AnimationSpec<Color> =
+        androidx.compose.animation.core.spring(
+            dampingRatio = 1f,
+            stiffness = if (isPressed) 1400f else 380f,
         )
-    val colorAnimationSpec: AnimationSpec<Color> = tween(animDurationMillis, easing = animEasing)
     val containerColor: Color by
         animateColorAsState(
             when {
@@ -397,8 +392,14 @@ private fun PinPadButton(
                 .sizeIn(maxWidth = pinButtonMaxSize, maxHeight = pinButtonMaxSize)
                 .aspectRatio(1f)
                 .drawBehind {
+                    // with the glass: no flat fill, the key lights from within while pressed (the glass on top
+                    // refracts that light)
                     drawRoundRect(
-                        color = containerColor,
+                        color =
+                            if (loxyGlass) {
+                                if (isAnimationEnabled && isPressed) Color.White.copy(alpha = 0.28f)
+                                else Color.Transparent
+                            } else containerColor,
                         cornerRadius = CornerRadius(cornerRadiusFraction * size.height),
                     )
                 }
@@ -420,6 +421,13 @@ private fun PinPadButton(
                 }
                 .thenIf(elementId != null) { Modifier.sysuiResTag(elementId!!) },
     ) {
+        if (loxyGlass) {
+            com.android.systemui.loxy.qs.LoxyPlaceSystemGlass(
+                "kilit_dugme",
+                1000.dp,
+                Modifier.matchParentSize(),
+            )
+        }
         content(contentColor::value)
     }
 }

@@ -55,6 +55,9 @@ import kotlinx.coroutines.flow.SharingStarted.Companion.WhileSubscribed
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.transformLatest
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -86,6 +89,9 @@ interface WallpaperRepository {
 
     fun sendTapCommand(tapPosition: PointF)
 }
+
+/** Loxy item 267b: how long the full-screen AOD ("tam_ekran") keeps the wallpaper. */
+private const val LOXY_FULL_AOD_MS = 5000L
 
 @SysUISingleton
 class WallpaperRepositoryImpl
@@ -119,6 +125,7 @@ constructor(
 
     override val wallpaperInfo: StateFlow<WallpaperInfo?> = getWallpaperInfo(FLAG_SYSTEM)
     override val lockscreenWallpaperInfo: StateFlow<WallpaperInfo?> = getWallpaperInfo(FLAG_LOCK)
+    @OptIn(ExperimentalCoroutinesApi::class)
     override val wallpaperSupportsAmbientMode: Flow<Boolean> =
         combine(
                 secureSettings
@@ -135,10 +142,28 @@ constructor(
                 secureSettings
                     .observerFlow(UserHandle.USER_ALL, LoxyKeys.AOD_STYLE)
                     .onStart { emit(Unit) },
-            ) { _, _, _, _ ->
-                Unit
+                // Loxy item 267b: "tam_ekran" (ColorOS 16's full-screen AOD) keeps the wallpaper for 5 s after the
+                // screen goes off, then the AOD goes on black; waking and turning off again starts it anew.
+                broadcastDispatcher
+                    .broadcastFlow(
+                        IntentFilter().apply {
+                            addAction(Intent.ACTION_SCREEN_OFF)
+                            addAction(Intent.ACTION_SCREEN_ON)
+                        },
+                        user = UserHandle.ALL,
+                    ) { intent, _ -> intent.action }
+                    .transformLatest { action ->
+                        emit(true)
+                        if (action == Intent.ACTION_SCREEN_OFF) {
+                            delay(LOXY_FULL_AOD_MS)
+                            emit(false)
+                        }
+                    }
+                    .onStart { emit(true) },
+            ) { _, _, _, _, fullWindow ->
+                fullWindow
             }
-            .map {
+            .map { fullWindow ->
                 val aodEnabled = secureSettings.getInt(Settings.Secure.DOZE_ALWAYS_ON, 0) == 1
                 val wallpaperEnabled =
                     secureSettings.getInt(Settings.Secure.DOZE_ALWAYS_ON_WALLPAPER_ENABLED, 0) == 1
@@ -152,7 +177,8 @@ constructor(
                         null
                     }
                 if (!loxyStyle.isNullOrEmpty()) {
-                    aodEnabled && loxyStyle == "dim_wallpaper"
+                    aodEnabled &&
+                        (loxyStyle == "dim_wallpaper" || (loxyStyle == "tam_ekran" && fullWindow))
                 } else {
                     aodEnabled && wallpaperEnabled && configEnabled()
                 }

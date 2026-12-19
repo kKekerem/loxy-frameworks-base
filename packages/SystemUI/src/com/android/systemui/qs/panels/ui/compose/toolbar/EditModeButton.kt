@@ -37,6 +37,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.size
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
@@ -146,6 +147,8 @@ fun EditModeButton(
                 }
             },
         ) {
+            // Loxy (item 256): the edit button is a circle of the Control Center's system glass, as the others.
+            val loxyGlass = com.android.systemui.loxy.qs.rememberLoxyTileSystemGlass()
             IconButton(
                 onClick = viewModel::onButtonClick,
                 shape = RoundedCornerShape(CornerSize(28.dp)),
@@ -156,11 +159,24 @@ fun EditModeButton(
                             cornerSize = CornerSize(24.dp),
                         ),
             ) {
-                Icon(
-                    imageVector = Edit,
-                    contentDescription =
-                        stringResource(id = R.string.accessibility_quick_settings_edit),
-                )
+                androidx.compose.foundation.layout.Box(
+                    modifier =
+                        Modifier.size(IconButtonDimensions.ColoredBackgroundSize),
+                    contentAlignment = androidx.compose.ui.Alignment.Center,
+                ) {
+                    if (loxyGlass) {
+                        com.android.systemui.loxy.qs.LoxyTileSystemGlass(
+                            circle = true,
+                            radius = 1000.dp,
+                            modifier = Modifier.matchParentSize(),
+                        )
+                    }
+                    Icon(
+                        imageVector = Edit,
+                        contentDescription =
+                            stringResource(id = R.string.accessibility_quick_settings_edit),
+                    )
+                }
             }
         }
     }

@@ -311,9 +311,15 @@ constructor(
                                 volumeDialogBackgroundView.setBackgroundResource(
                                     R.drawable.volume_dialog_background
                                 )
+                                com.android.systemui.loxy.volume.LoxyVolumeDialog.keepSystemGlass(
+                                    volumeDialogBackgroundView
+                                )
                             } else {
                                 volumeDialogBackgroundView.setBackgroundResource(
                                     R.drawable.volume_dialog_background_horizontal
+                                )
+                                com.android.systemui.loxy.volume.LoxyVolumeDialog.keepSystemGlass(
+                                    volumeDialogBackgroundView
                                 )
                             }
                         }
@@ -342,6 +348,8 @@ constructor(
                 )
             )
         }
+        // Loxy 215e-6: the system glass keeps AOSP's pair empty
+        com.android.systemui.loxy.volume.LoxyVolumeDialog.keepSystemGlass(this)
     }
 
     private fun startEarlyWakeup() {
@@ -584,6 +592,7 @@ constructor(
         } else {
             background = background.mutate()
         }
+        com.android.systemui.loxy.volume.LoxyVolumeDialog.keepSystemGlass(this)
     }
 
     companion object {

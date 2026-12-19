@@ -86,6 +86,8 @@ constructor(
                     if (viewModel.showBlur) {
                         sliderContainer.updateBackground()
                     }
+                    // Loxy 215e-6i: the floating sliders are the volume panel's system glass too
+                    com.android.systemui.loxy.volume.LoxyVolumeDialog.floatingGlass(sliderContainer)
                     bindSlider(sliderComponent, sliderContainer, arrayOf(sliderContainer))
                 }
             }
@@ -138,6 +140,8 @@ constructor(
                 }
             )
         )
+        // Loxy 215e-6: the system glass keeps AOSP's pair empty
+        com.android.systemui.loxy.volume.LoxyVolumeDialog.keepSystemGlass(this)
     }
 
     private fun CoroutineScope.bindSlider(

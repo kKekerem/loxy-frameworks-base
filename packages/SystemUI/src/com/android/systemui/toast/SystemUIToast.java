@@ -166,6 +166,43 @@ public class SystemUIToast implements ToastPlugin.Toast {
         return mPluginToast != null;
     }
 
+    /**
+     * Loxy (item 253, 16 Dec): the system's text toast is a capsule of the system glass (the "uyari" place, its kind
+     * from Loxy UI), as Apple's HUDs (LOXY_SIVI_CAM_YERLERI.md: loading layer / HUD = function layer, glass), not the
+     * flat AOSP frame. "Kapalı" for the place keeps the AOSP frame.
+     */
+    private static void loxyGlass(View toast) {
+        try {
+            android.graphics.drawable.Drawable frame = toast.getBackground();
+            toast.setOutlineProvider(new android.view.ViewOutlineProvider() {
+                @Override
+                public void getOutline(View v, android.graphics.Outline o) {
+                    int w = v.getWidth();
+                    int h = v.getHeight();
+                    if (w < 1 || h < 1) {
+                        o.setRoundRect(0, 0, 1, 1, 0.5f);
+                        o.setAlpha(0f);
+                        return;
+                    }
+                    // a capsule; a two-line toast keeps the same corner (it stays a soft pill)
+                    float d = v.getResources().getDisplayMetrics().density;
+                    o.setRoundRect(0, 0, w, h, Math.min(h / 2f, 24f * d));
+                }
+            });
+            toast.setLoxyGlassPlace("uyari");
+            if (toast.isLoxyGlass()) {
+                toast.setBackground(null);
+                toast.setClipToOutline(true);
+            } else {
+                toast.setLoxyGlassPlace(null);
+                toast.setOutlineProvider(android.view.ViewOutlineProvider.BACKGROUND);
+                toast.setBackground(frame);
+            }
+        } catch (RuntimeException e) {
+            Log.w(TAG, "Loxy toast glass", e);
+        }
+    }
+
     private View inflateToastView() {
         if (isPluginToast() && mPluginToast.getView() != null) {
             return mPluginToast.getView();
@@ -176,6 +213,7 @@ public class SystemUIToast implements ToastPlugin.Toast {
         final TextView textView = toastView.findViewById(com.android.systemui.res.R.id.text);
         final ImageView iconView = toastView.findViewById(com.android.systemui.res.R.id.icon);
         textView.setText(mText);
+        loxyGlass(toastView);
 
         ApplicationInfo appInfo = null;
         try {

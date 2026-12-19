@@ -156,6 +156,14 @@ private fun InternalSceneContainer(
         }
 
     val resources = LocalResources.current
+    // Loxy 227b: the panel style is part of the transitions, which are built again when it changes
+    val loxyShadeAnim =
+        com.android.systemui.loxy
+            .rememberLoxyString(
+                com.android.systemui.scene.ui.composable.transitions.LoxyShadeMotion.KEY,
+                com.android.systemui.scene.ui.composable.transitions.LoxyShadeMotion.CURTAIN,
+            )
+            .value
     val sceneTransitions =
         remember(
             hapticFeedback,
@@ -163,7 +171,9 @@ private fun InternalSceneContainer(
             animateQsTilesViewModel,
             resources,
             viewModel.toBouncerTransitionViewModel,
+            loxyShadeAnim,
         ) {
+            com.android.systemui.scene.ui.composable.transitions.LoxyShadeMotion.style = loxyShadeAnim
             transitionsBuilder.build(
                 shadeExpansionMotion,
                 viewModel.hapticsViewModel.getRevealHaptics(hapticFeedback),

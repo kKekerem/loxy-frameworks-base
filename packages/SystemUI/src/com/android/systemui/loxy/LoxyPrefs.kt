@@ -99,6 +99,16 @@ object LoxyPrefs {
             val app = context.applicationContext ?: context
             appContext = app
             try {
+                app.contentResolver.registerContentObserver(
+                    Settings.Secure.CONTENT_URI,
+                    true,
+                    systemMaterialObserver,
+                    UserHandle.USER_ALL,
+                )
+            } catch (e: RuntimeException) {
+                Log.w(TAG, "Unable to observe the system material", e)
+            }
+            try {
                 app.registerReceiver(
                     userSwitchReceiver,
                     IntentFilter(Intent.ACTION_USER_SWITCHED),
@@ -113,6 +123,9 @@ object LoxyPrefs {
     }
 
     @JvmStatic fun isInitialized(): Boolean = appContext != null
+
+    /** The application context [init] was given (null before it). */
+    @JvmStatic fun context(): Context? = appContext
 
     @JvmStatic fun addListener(listener: Listener) = listeners.add(listener)
 
@@ -199,7 +212,26 @@ object LoxyPrefs {
     /** True when [key] is one of the keys that change a [material] result. */
     @JvmStatic
     fun isMaterialKey(key: String): Boolean =
-        key.startsWith(LoxyKeys.MATERIAL_PREFIX) || materialGlobalKeys.contains(key)
+        key.startsWith(LoxyKeys.MATERIAL_PREFIX) || materialGlobalKeys.contains(key) ||
+            key.startsWith(SYSTEM_MATERIAL_PREFIX)
+
+    /**
+     * The system material (com.android.internal.loxy.LoxyMaterial, Settings → Loxy UI → Malzemeler → Sıvı cam):
+     * its keys are read by the framework itself; SystemUI surfaces that draw their own shape (notification cards)
+     * only need to hear that one changed, so they redraw with the new kind / blur / tint / strip.
+     */
+    private const val SYSTEM_MATERIAL_PREFIX = "loxy_cam_"
+
+    private val systemMaterialObserver =
+        object : ContentObserver(mainHandler) {
+            override fun onChange(selfChange: Boolean, uri: Uri?) {
+                val key = uri?.lastPathSegment ?: return
+                if (!key.startsWith(SYSTEM_MATERIAL_PREFIX)) return
+                // pieces resolved through LoxyMaterial.resolve follow the place's kind: drop the cache first
+                materialCache.clear()
+                dispatch(key)
+            }
+        }
 
     private fun raw(key: String): String? {
         val ctx = appContext ?: return null

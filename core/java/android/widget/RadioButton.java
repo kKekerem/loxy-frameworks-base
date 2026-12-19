@@ -67,6 +67,8 @@ public class RadioButton extends CompoundButton {
 
     public RadioButton(Context context, AttributeSet attrs, int defStyleAttr, int defStyleRes) {
         super(context, attrs, defStyleAttr, defStyleRes);
+        // Loxy (item 273): the approved Stüdyo mark is the system's default radio mark.
+        com.android.internal.loxy.LoxyMark.apply(this, context, attrs, true);
     }
 
     /**

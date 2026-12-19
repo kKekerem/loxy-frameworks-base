@@ -59,6 +59,7 @@ import android.view.inspector.InspectableProperty;
 import android.widget.RemoteViews.RemoteView;
 
 import com.android.internal.R;
+import com.android.internal.loxy.LoxySwitch;
 
 /**
  * A Switch is a two-state toggle widget. Users can drag the switch "thumb" back
@@ -184,6 +185,12 @@ public class Switch extends CompoundButton {
     private Layout mOffLayout;
     private TransformationMethod2 mSwitchTransformationMethod;
     private ObjectAnimator mPositionAnimator;
+
+    /** Loxy (item 273): the system switch's own drawing and spring; null = AOSP's drawables. */
+    private LoxySwitch mLoxy;
+    /** Loxy: the app set its own track / thumb after construction, so AOSP draws it. */
+    private boolean mLoxyOwnDrawables;
+    private boolean mLoxyConstructed;
 
     @SuppressWarnings("hiding")
     private final Rect mTempRect = new Rect();
@@ -321,6 +328,14 @@ public class Switch extends CompoundButton {
         final ViewConfiguration config = ViewConfiguration.get(context);
         mTouchSlop = config.getScaledTouchSlop();
         mMinFlingVelocity = config.getScaledMinimumFlingVelocity();
+
+        // Loxy: the approved Stüdyo switch is the system's default switch. Its press feedback is the knob turning
+        // into glass, so the theme's ripple circle is dropped.
+        mLoxy = LoxySwitch.create(this, this::setThumbPosition);
+        mLoxyConstructed = true;
+        if (mLoxy != null && getBackground() instanceof android.graphics.drawable.RippleDrawable) {
+            setBackground(null);
+        }
 
         // Refresh display with current params
         refreshDrawableState();
@@ -533,6 +548,7 @@ public class Switch extends CompoundButton {
      * @attr ref android.R.styleable#Switch_track
      */
     public void setTrackDrawable(Drawable track) {
+        if (mLoxyConstructed) mLoxyOwnDrawables = true;
         if (mTrackDrawable != null) {
             mTrackDrawable.setCallback(null);
         }
@@ -711,6 +727,7 @@ public class Switch extends CompoundButton {
      * @attr ref android.R.styleable#Switch_thumb
      */
     public void setThumbDrawable(Drawable thumb) {
+        if (mLoxyConstructed) mLoxyOwnDrawables = true;
         if (mThumbDrawable != null) {
             mThumbDrawable.setCallback(null);
         }
@@ -981,6 +998,16 @@ public class Switch extends CompoundButton {
 
     @Override
     public void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        if (loxy()) {
+            mThumbWidth = mLoxy.knobWidth();
+            mSwitchWidth = mLoxy.width();
+            mSwitchHeight = mLoxy.height();
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+            if (getMeasuredHeight() < mSwitchHeight) {
+                setMeasuredDimension(getMeasuredWidthAndState(), mSwitchHeight);
+            }
+            return;
+        }
         if (mShowText) {
             if (mOnLayout == null) {
                 mOnLayout = makeLayout(mTextOn);
@@ -1074,6 +1101,10 @@ public class Switch extends CompoundButton {
      * @return true if (x, y) is within the target area of the switch thumb
      */
     private boolean hitThumb(float x, float y) {
+        if (loxy()) {
+            // the whole switch drags the knob (it is small: 63 x 28 dp)
+            return mLoxy.hit(x, y, mSwitchLeft, mSwitchTop, mSwitchRight, mSwitchBottom, mTouchSlop);
+        }
         if (mThumbDrawable == null) {
             return false;
         }
@@ -1098,6 +1129,12 @@ public class Switch extends CompoundButton {
             case MotionEvent.ACTION_DOWN: {
                 final float x = ev.getX();
                 final float y = ev.getY();
+                // the knob turns into glass as soon as the finger lands (a switch that is not clickable never
+                // gets the UP: it follows its row's pressed state instead, see drawableStateChanged)
+                if (loxy() && isEnabled() && isClickable() && mLoxy.hit(x, y, mSwitchLeft, mSwitchTop,
+                        mSwitchRight, mSwitchBottom, mTouchSlop)) {
+                    mLoxy.setPressed(true);
+                }
                 if (isEnabled() && hitThumb(x, y)) {
                     mTouchMode = TOUCH_MODE_DOWN;
                     mTouchX = x;
@@ -1118,6 +1155,7 @@ public class Switch extends CompoundButton {
                         if (Math.abs(x - mTouchX) > mTouchSlop ||
                                 Math.abs(y - mTouchY) > mTouchSlop) {
                             mTouchMode = TOUCH_MODE_DRAGGING;
+                            if (mLoxy != null) mLoxy.cancel();
                             getParent().requestDisallowInterceptTouchEvent(true);
                             mTouchX = x;
                             mTouchY = y;
@@ -1154,6 +1192,7 @@ public class Switch extends CompoundButton {
 
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL: {
+                if (mLoxy != null) mLoxy.setPressed(false);
                 if (mTouchMode == TOUCH_MODE_DRAGGING) {
                     stopDrag(ev);
                     // Allow super class to handle pressed state, etc.
@@ -1211,6 +1250,12 @@ public class Switch extends CompoundButton {
 
     private void animateThumbToCheckedState(boolean newCheckedState) {
         final float targetPosition = newCheckedState ? 1 : 0;
+        if (loxy()) {
+            // springs only (Anayasa Madde 24): no 250 ms ObjectAnimator
+            if (mPositionAnimator != null) mPositionAnimator.cancel();
+            mLoxy.animateTo(mThumbPosition, targetPosition);
+            return;
+        }
         mPositionAnimator = ObjectAnimator.ofFloat(this, THUMB_POS, targetPosition);
         mPositionAnimator.setDuration(THUMB_ANIMATION_DURATION);
         mPositionAnimator.setAutoCancel(true);
@@ -1221,6 +1266,9 @@ public class Switch extends CompoundButton {
     private void cancelPositionAnimator() {
         if (mPositionAnimator != null) {
             mPositionAnimator.cancel();
+        }
+        if (mLoxy != null) {
+            mLoxy.cancel();
         }
     }
 
@@ -1278,7 +1326,7 @@ public class Switch extends CompoundButton {
 
         int opticalInsetLeft = 0;
         int opticalInsetRight = 0;
-        if (mThumbDrawable != null) {
+        if (mThumbDrawable != null && !loxy()) {
             final Rect trackPadding = mTempRect;
             if (mTrackDrawable != null) {
                 mTrackDrawable.getPadding(trackPadding);
@@ -1330,6 +1378,14 @@ public class Switch extends CompoundButton {
 
     @Override
     public void draw(Canvas c) {
+        if (loxy()) {
+            final Drawable background = getBackground();
+            if (background != null) {
+                background.setHotspotBounds(mSwitchLeft, mSwitchTop, mSwitchRight, mSwitchBottom);
+            }
+            super.draw(c);
+            return;
+        }
         final Rect padding = mTempRect;
         final int switchLeft = mSwitchLeft;
         final int switchTop = mSwitchTop;
@@ -1395,6 +1451,12 @@ public class Switch extends CompoundButton {
     @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
+        if (loxy()) {
+            final float place = isLayoutRtl() ? 1 - mThumbPosition : mThumbPosition;
+            mLoxy.draw(canvas, mSwitchLeft, mSwitchTop, mSwitchRight, mSwitchBottom, place, mThumbPosition,
+                    isEnabled(), isFocused() && !isInTouchMode());
+            return;
+        }
 
         final Rect padding = mTempRect;
         final Drawable trackDrawable = mTrackDrawable;
@@ -1498,6 +1560,9 @@ public class Switch extends CompoundButton {
     }
 
     private int getThumbScrollRange() {
+        if (loxy()) {
+            return mLoxy.scrollRange();
+        }
         if (mTrackDrawable != null) {
             final Rect padding = mTempRect;
             mTrackDrawable.getPadding(padding);
@@ -1528,6 +1593,10 @@ public class Switch extends CompoundButton {
     @Override
     protected void drawableStateChanged() {
         super.drawableStateChanged();
+        if (loxy() && !isClickable()) {
+            // a preference row's switch: pressing the row (ViewGroup.dispatchSetPressed) lifts the knob into glass
+            mLoxy.setPressed(isPressed() && isEnabled());
+        }
 
         final int[] state = getDrawableState();
         boolean changed = false;
@@ -1581,6 +1650,14 @@ public class Switch extends CompoundButton {
             mPositionAnimator.end();
             mPositionAnimator = null;
         }
+        if (mLoxy != null) {
+            mLoxy.jumpToCurrentState();
+        }
+    }
+
+    /** Loxy draws this switch: the app has not brought its own track / thumb and shows no on/off text. */
+    private boolean loxy() {
+        return mLoxy != null && !mLoxyOwnDrawables && !mShowText;
     }
 
     @Override

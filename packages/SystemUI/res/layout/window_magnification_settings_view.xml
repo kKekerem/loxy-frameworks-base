@@ -135,14 +135,13 @@
                     android:labelFor="@id/magnifier_horizontal_lock_switch"
                     android:layout_gravity="center_vertical" />
 
-                <com.google.android.material.materialswitch.MaterialSwitch
+                <Switch
                     android:id="@+id/magnifier_horizontal_lock_switch"
                     android:layout_gravity="right|center_vertical"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:clickable="true"
                     android:focusable="true"
-                    android:theme="@style/Theme.Material3.DynamicColors.DayNight"
                     style="@style/SettingslibSwitchStyle.Expressive" />
 
             </LinearLayout>
@@ -167,14 +166,13 @@
                     android:labelFor="@id/magnifier_keyboard_switch"
                     android:layout_gravity="center_vertical" />
 
-                <com.google.android.material.materialswitch.MaterialSwitch
+                <Switch
                     android:id="@+id/magnifier_keyboard_switch"
                     android:layout_gravity="right|center_vertical"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:clickable="true"
                     android:focusable="true"
-                    android:theme="@style/Theme.Material3.DynamicColors.DayNight"
                     style="@style/SettingslibSwitchStyle.Expressive" />
 
             </LinearLayout>
@@ -199,14 +197,13 @@
                     android:labelFor="@id/magnifier_typing_switch"
                     android:layout_gravity="center_vertical" />
 
-                <com.google.android.material.materialswitch.MaterialSwitch
+                <Switch
                     android:id="@+id/magnifier_typing_switch"
                     android:layout_gravity="right|center_vertical"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:clickable="true"
                     android:focusable="true"
-                    android:theme="@style/Theme.Material3.DynamicColors.DayNight"
                     style="@style/SettingslibSwitchStyle.Expressive" />
 
             </LinearLayout>

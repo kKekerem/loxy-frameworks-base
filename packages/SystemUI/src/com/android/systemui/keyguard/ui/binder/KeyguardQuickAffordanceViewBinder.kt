@@ -57,6 +57,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 
+/** Loxy UI glass place of the lock screen buttons (com.android.internal.loxy.LoxyMaterial.PLACES). */
+private const val LOXY_GLASS_PLACE = "kilit_dugme"
+
 /** This is only for a SINGLE Quick affordance */
 @SysUISingleton
 class KeyguardQuickAffordanceViewBinder
@@ -167,6 +170,18 @@ constructor(
         view: View,
         isBlurSupported: Boolean,
     ) {
+        // Loxy (item 36, 16 Dec): the flashlight / camera buttons were black circles (surface-container colour on
+        // the true-black theme). At rest they are system glass, the "kilit_dugme" place of Loxy UI (clear by
+        // default, as Apple's lock screen buttons); switched on they keep the AOSP filled look. The edge strip is
+        // there either way.
+        // Item 259c: switched on (the torch lit) the button stays glass with WHITE inside it and a dark icon, as
+        // Apple's lit lock screen buttons, not the M3 filled circle. Only the long-press hint (selected) keeps AOSP's.
+        val loxyGlass = !viewModel.isSelected
+        view.setLoxyGlassPlace(if (loxyGlass) LOXY_GLASS_PLACE else null)
+        view.setLoxyGlassTint(
+            if (loxyGlass && viewModel.isActivated) android.graphics.Color.WHITE else 0
+        )
+        view.setLoxyEdge(true)
         if (enableLockscreenBlur() && view.background is LayerDrawable) {
             val blurDrawable =
                 (view.background as LayerDrawable).getDrawable(0) as BackgroundBlurDrawable
@@ -316,6 +331,11 @@ constructor(
         view: View,
         isBlurSupported: Boolean,
     ): ColorStateList? {
+        // Loxy (item 36): at rest the glass is the background; no colour over it. Item 259c: switched on too, while
+        // it is glass (the white is inside the glass)
+        if (!viewModel.isSelected && (!viewModel.isActivated || view.isLoxyGlass)) {
+            return ColorStateList.valueOf(android.graphics.Color.TRANSPARENT)
+        }
         return if (!viewModel.isSelected) {
             ColorStateList.valueOf(
                 view.context.getColor(

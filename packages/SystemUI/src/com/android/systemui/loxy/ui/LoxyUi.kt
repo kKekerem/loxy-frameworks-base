@@ -83,6 +83,14 @@ import com.android.systemui.loxy.rememberLoxyString
 import com.loxy.common.LoxyDesign
 import com.loxy.common.LoxyKeys
 import com.loxy.common.LoxySquircle
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.foundation.layout.fillMaxSize
+import com.android.internal.loxy.LoxySeekBar
+import androidx.compose.ui.graphics.toArgb
 
 /*
  * Loxy Tasarım Dili building blocks for SystemUI Compose surfaces: G2 squircle shape, theme
@@ -197,29 +205,74 @@ fun rememberLoxyFillAlpha(surface: String): Float {
     return remember(surface, generation) { LoxyMaterials.fillAlpha(surface) / 255f }
 }
 
-/** LTD slider knob: 22 dp white disc that springs to 26 dp while pressed or dragged. */
+/**
+ * The approved slider thumb (Stüdyo slider v3, item 273) — drawn by the framework's
+ * com.android.internal.loxy.LoxySeekBar, the same drawing as every SeekBar's (item 263: one source, no copy of it in
+ * Kotlin). Null when "Sistem denetimleri › Kaydırıcı" is Android (persist.loxy.kaydirici=aosp).
+ */
+@Composable
+internal fun rememberLoxyKnob(): LoxySeekBar? {
+    val view = LocalView.current
+    return remember(view) { LoxySeekBar.create(view) }
+}
+
+/** Half the held knob along the rail: the knob's centre travels this far inside each end. */
+internal val LOXY_KNOB_HALF_LENS = (LoxySeekBar.HELD_LENGTH_DP / 2f).dp
+
+/** The knob's hold spring: the framework's (Stüdyo's TOPUZ_CAM). */
+private fun <T> knobSpring(): SpringSpec<T> =
+    spring(dampingRatio = LoxySeekBar.HOLD_DAMPING, stiffness = LoxySeekBar.HOLD_STIFFNESS)
+
+/** [knob] at [center] (hold [held] 0..1); the lens shows the rail in [active] up to the centre, [inactive] after. */
+internal fun DrawScope.drawLoxyKnob(
+    knob: LoxySeekBar,
+    center: Offset,
+    held: Float,
+    vertical: Boolean,
+    active: Color,
+    inactive: Color,
+    enabled: Boolean,
+) {
+    val mirror = !vertical && layoutDirection == LayoutDirection.Rtl
+    drawIntoCanvas { c ->
+        knob.drawThumb(
+            c.nativeCanvas, center.x, center.y, held, vertical, mirror, active.toArgb(), inactive.toArgb(), enabled
+        )
+    }
+}
+
+/** The approved slider thumb in a Material (Vertical)Slider's thumb slot; Material's own with "Android". */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LoxySliderThumb(
     interactionSource: MutableInteractionSource,
     enabled: Boolean,
     modifier: Modifier = Modifier,
+    vertical: Boolean = false,
 ) {
+    val knob = rememberLoxyKnob()
+    if (knob == null) {
+        SliderDefaults.Thumb(interactionSource = interactionSource, modifier = modifier, enabled = enabled)
+        return
+    }
+    val colors = rememberLoxyColors()
     val pressed by interactionSource.collectIsPressedAsState()
     val dragged by interactionSource.collectIsDraggedAsState()
-    val knob by
-        animateDpAsState(
-            targetValue =
-                if (enabled && (pressed || dragged)) LoxyDesign.SLIDER_KNOB_PRESSED.dp
-                else LoxyDesign.SLIDER_KNOB.dp,
-            animationSpec = loxySpring(),
+    val held by
+        animateFloatAsState(
+            targetValue = if (enabled && (pressed || dragged)) 1f else 0f,
+            animationSpec = knobSpring(),
             label = "LoxySliderKnob",
         )
-    Box(modifier.size(LoxyDesign.SLIDER_KNOB_PRESSED.dp), contentAlignment = Alignment.Center) {
-        Box(
-            Modifier.size(knob)
-                .shadow(if (enabled) 3.dp else 0.dp, CircleShape)
-                .background(if (enabled) Color.White else Color.White.copy(alpha = 0.38f), CircleShape)
+    val along = LoxySeekBar.HELD_LENGTH_DP
+    val across = LoxySeekBar.HELD_THICKNESS_DP
+    Canvas(
+        modifier.size(
+            width = (if (vertical) across else along).dp,
+            height = (if (vertical) along else across).dp,
         )
+    ) {
+        drawLoxyKnob(knob, center, held, vertical, colors.accent, colors.switchOff, enabled)
     }
 }
 
@@ -259,24 +312,61 @@ fun LoxySliderTrack(
             else modifier.fillMaxWidth().height(touchSize),
         contentAlignment = Alignment.Center,
     ) {
-        SliderDefaults.Track(
-            sliderState = sliderState,
-            colors = colors,
-            enabled = enabled,
-            trackCornerSize = (LoxyDesign.SLIDER_TRACK / 2f).dp,
-            trackInsideCornerSize = (LoxyDesign.SLIDER_TRACK / 2f).dp,
-            drawStopIndicator = null,
-            thumbTrackGapSize = 0.dp,
-            drawTick = { _, _ -> },
-            modifier =
-                if (vertical) Modifier.width(LoxyDesign.SLIDER_TRACK.dp)
-                else Modifier.height(LoxyDesign.SLIDER_TRACK.dp),
-        )
+        val knob = rememberLoxyKnob()
+        if (knob == null) {
+            SliderDefaults.Track(
+                sliderState = sliderState,
+                colors = colors,
+                enabled = enabled,
+                trackCornerSize = (LoxyDesign.SLIDER_TRACK / 2f).dp,
+                trackInsideCornerSize = (LoxyDesign.SLIDER_TRACK / 2f).dp,
+                drawStopIndicator = null,
+                thumbTrackGapSize = 0.dp,
+                drawTick = { _, _ -> },
+                modifier =
+                    if (vertical) Modifier.width(LoxyDesign.SLIDER_TRACK.dp)
+                    else Modifier.height(LoxyDesign.SLIDER_TRACK.dp),
+            )
+        } else {
+            // the framework's rail (LoxySeekBar.drawRail), the same as every SeekBar's; the Material slider lays the
+            // track out over the thumb's travel, so the thumb's centre is at [fraction] of it
+            val loxy = rememberLoxyColors()
+            val range = sliderState.valueRange
+            val span = range.endInclusive - range.start
+            val fraction = if (span > 0f) ((sliderState.value - range.start) / span).coerceIn(0f, 1f) else 0f
+            Canvas(Modifier.fillMaxSize()) {
+                drawLoxyRail(knob, fraction, vertical, loxy.accent, loxy.switchOff, enabled)
+            }
+        }
+    }
+}
+
+/** [knob]'s rail over this DrawScope: the thumb travels its full length (bottom to top when [vertical]). */
+internal fun DrawScope.drawLoxyRail(
+    knob: LoxySeekBar,
+    fraction: Float,
+    vertical: Boolean,
+    active: Color,
+    inactive: Color,
+    enabled: Boolean,
+) {
+    drawIntoCanvas { c ->
+        if (vertical) {
+            knob.drawRail(
+                c.nativeCanvas, size.height, 0f, size.width / 2f, fraction, true, false,
+                active.toArgb(), inactive.toArgb(), enabled,
+            )
+        } else {
+            knob.drawRail(
+                c.nativeCanvas, 0f, size.width, size.height / 2f, fraction, false,
+                layoutDirection == LayoutDirection.Rtl, active.toArgb(), inactive.toArgb(), enabled,
+            )
+        }
     }
 }
 
 /**
- * Self-contained LTD line slider (6 dp rail, accent fill, 22 -> 26 dp knob). [value] is 0..1;
+ * Self-contained LTD line slider (6 dp rail, accent fill, the approved Stüdyo slider v3 knob). [value] is 0..1;
  * the position under the finger becomes the value. Vertical sliders grow upwards.
  */
 @Composable
@@ -293,12 +383,8 @@ fun LoxyLineSlider(
     val onFinish by rememberUpdatedState(onValueChangeFinished)
     var pressed by remember { mutableStateOf(false) }
     var dragValue by remember { mutableFloatStateOf(value) }
-    val knob by
-        animateDpAsState(
-            if (pressed) LoxyDesign.SLIDER_KNOB_PRESSED.dp else LoxyDesign.SLIDER_KNOB.dp,
-            loxySpring(),
-            label = "LoxyLineKnob",
-        )
+    val knob = rememberLoxyKnob()
+    val held by animateFloatAsState(if (pressed) 1f else 0f, knobSpring(), label = "LoxyLineKnob")
     val springValue by
         animateFloatAsState(
             (if (pressed) dragValue else value).coerceIn(0f, 1f),
@@ -314,7 +400,7 @@ fun LoxyLineSlider(
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     view.parent?.requestDisallowInterceptTouchEvent(true)
-                    val pad = LoxyDesign.SLIDER_KNOB_PRESSED.dp.toPx() / 2f
+                    val pad = LOXY_KNOB_HALF_LENS.toPx()
                     fun valueAt(p: Offset): Float {
                         val f =
                             if (vertical) {
@@ -345,9 +431,8 @@ fun LoxyLineSlider(
                 }
             }
             .drawBehind {
-                val pad = LoxyDesign.SLIDER_KNOB_PRESSED.dp.toPx() / 2f
+                val pad = LOXY_KNOB_HALF_LENS.toPx()
                 val rail = LoxyDesign.SLIDER_TRACK.dp.toPx()
-                val r = knob.toPx() / 2f
                 val f = shown.coerceIn(0f, 1f)
                 val knobCenter: Offset
                 if (vertical) {
@@ -355,24 +440,51 @@ fun LoxyLineSlider(
                     val top = pad
                     val bottom = size.height - pad
                     val y = bottom - (bottom - top) * f
-                    drawLine(colors.switchOff, Offset(x, top), Offset(x, bottom), rail, StrokeCap.Round)
-                    drawLine(colors.accent, Offset(x, y), Offset(x, bottom), rail, StrokeCap.Round)
+                    if (knob != null) {
+                        drawIntoCanvas {
+                            knob.drawRail(
+                                it.nativeCanvas, bottom, top, x, f, true, false,
+                                colors.accent.toArgb(), colors.switchOff.toArgb(), true,
+                            )
+                        }
+                    } else {
+                        drawLine(colors.switchOff, Offset(x, top), Offset(x, bottom), rail, StrokeCap.Round)
+                        drawLine(colors.accent, Offset(x, y), Offset(x, bottom), rail, StrokeCap.Round)
+                    }
                     knobCenter = Offset(x, y)
                 } else {
                     val y = size.height / 2f
                     val start = pad
                     val end = size.width - pad
                     val x = start + (end - start) * f
-                    drawLine(colors.switchOff, Offset(start, y), Offset(end, y), rail, StrokeCap.Round)
-                    drawLine(colors.accent, Offset(start, y), Offset(x, y), rail, StrokeCap.Round)
+                    if (knob != null) {
+                        drawIntoCanvas {
+                            knob.drawRail(
+                                it.nativeCanvas, start, end, y, f, false, false,
+                                colors.accent.toArgb(), colors.switchOff.toArgb(), true,
+                            )
+                        }
+                    } else {
+                        drawLine(colors.switchOff, Offset(start, y), Offset(end, y), rail, StrokeCap.Round)
+                        drawLine(colors.accent, Offset(start, y), Offset(x, y), rail, StrokeCap.Round)
+                    }
                     knobCenter = Offset(x, y)
                 }
-                drawCircle(
-                    Color.Black.copy(alpha = 0.16f),
-                    r + 1.dp.toPx(),
-                    knobCenter + Offset(0f, 1.dp.toPx()),
-                )
-                drawCircle(Color.White, r, knobCenter)
+                if (knob != null) {
+                    drawLoxyKnob(knob, knobCenter, held, vertical, colors.accent, colors.switchOff, true)
+                } else {
+                    // "Sistem denetimleri › Kaydırıcı = Android": Material's handle, a 4 x 44 dp bar across the rail
+                    val long = 44.dp.toPx()
+                    val thin = 4.dp.toPx()
+                    val w = if (vertical) long else thin
+                    val h = if (vertical) thin else long
+                    drawRoundRect(
+                        colors.accent,
+                        Offset(knobCenter.x - w / 2f, knobCenter.y - h / 2f),
+                        Size(w, h),
+                        CornerRadius(thin / 2f),
+                    )
+                }
             }
     )
 }

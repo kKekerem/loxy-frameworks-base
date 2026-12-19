@@ -361,7 +361,8 @@
     <dimen name="notification_corner_animation_distance">48dp</dimen>
 
     <!-- Radius for notifications corners with adjacent notifications -->
-    <dimen name="notification_corner_radius_small">4dp</dimen>
+    <!-- Loxy item 269 (17 Dec): nothing square (was 4dp) -->
+    <dimen name="notification_corner_radius_small">@dimen/notification_corner_radius</dimen>
 
     <!-- the padding of the shelf icon container -->
     <dimen name="shelf_icon_container_padding">13dp</dimen>
@@ -752,7 +753,8 @@
     <dimen name="qs_footer_padding">20dp</dimen>
 
     <dimen name="segmented_button_spacing">0dp</dimen>
-    <dimen name="borderless_button_radius">2dp</dimen>
+    <!-- Loxy item 269 (17 Dec): nothing square (was 2dp) -->
+    <dimen name="borderless_button_radius">24dp</dimen>
 
     <dimen name="restricted_padlock_pading">4dp</dimen>
 
@@ -1328,8 +1330,10 @@
 
     <dimen name="ongoing_appops_dialog_side_padding">16dp</dimen>
 
-    <dimen name="privacy_dialog_background_radius_large">12dp</dimen>
-    <dimen name="privacy_dialog_background_radius_small">4dp</dimen>
+    <!-- Loxy item 269 (17 Dec): nothing square (was 12dp) -->
+    <dimen name="privacy_dialog_background_radius_large">28dp</dimen>
+    <!-- Loxy item 269 (17 Dec): nothing square (was 4dp) -->
+    <dimen name="privacy_dialog_background_radius_small">28dp</dimen>
 
     <!-- Size of media cards in the QSPanel carousel -->
     <dimen name="qs_media_padding">16dp</dimen>
@@ -1961,7 +1965,8 @@
     <dimen name="media_projection_app_selector_icon_size">32dp</dimen>
     <dimen name="media_projection_app_selector_recents_padding">16dp</dimen>
     <dimen name="media_projection_app_selector_loader_size">32dp</dimen>
-    <dimen name="media_projection_app_selector_task_rounded_corners">10dp</dimen>
+    <!-- Loxy item 269 (17 Dec): nothing square (was 10dp) -->
+    <dimen name="media_projection_app_selector_task_rounded_corners">20dp</dimen>
     <dimen name="media_projection_app_selector_task_icon_size">24dp</dimen>
     <dimen name="media_projection_app_selector_task_icon_margin">8dp</dimen>
 

@@ -80,8 +80,7 @@
             />
         </RelativeLayout>
 
-        <com.google.android.material.materialswitch.MaterialSwitch
-            android:theme="@style/Theme.Material3.DynamicColors.DayNight"
+        <Switch
             android:id="@+id/material_toggle"
             android:filterTouchesWhenObscured="false"
             android:clickable="true"

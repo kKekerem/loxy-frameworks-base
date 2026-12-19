@@ -142,6 +142,21 @@ object KeyguardSettingsViewBinder {
      * picker if Settings cannot resolve the Loxy page.
      */
     private fun navigateToLockScreenSettings(activityStarter: ActivityStarter, view: View) {
+        // Loxy 142 / 188 (16 Dec): the lock screen gallery (Stüdyo "C · Deste") like iOS; the Loxy lock screen page
+        // and the wallpaper picker stay as fallbacks
+        val gallery =
+            android.content.Intent()
+                .setClassName("com.android.settings", "com.android.settings.loxy.LoxyLockGalleryActivity")
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (gallery.resolveActivity(view.context.packageManager) != null) {
+            activityStarter.postStartActivityDismissingKeyguard(
+                gallery,
+                /* delay= */ 0,
+                /* animationController= */ null,
+                /* customMessage= */ view.context.getString(R.string.keyguard_unlock_to_customize_ls),
+            )
+            return
+        }
         val loxyIntent =
             android.content.Intent()
                 .setClassName(
@@ -150,7 +165,9 @@ object KeyguardSettingsViewBinder {
                 )
                 .putExtra(
                     ":settings:show_fragment_args",
-                    android.os.Bundle().apply { putString("loxy_page", "loxy_page_lockscreen") },
+                    // 226 (16 Dec): the lock screen page is "Kilit ekranı ve AOD" since 13 Nov (loxy_page_lockscreen is gone:
+                    // the old name fell back to the Loxy UI main page)
+                    android.os.Bundle().apply { putString("loxy_page", "loxy_page_aod") },
                 )
                 .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
         val intent =

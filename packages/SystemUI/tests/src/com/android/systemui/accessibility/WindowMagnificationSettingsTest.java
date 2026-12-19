@@ -76,7 +76,7 @@ import com.android.systemui.common.ui.view.SeekBarWithIconButtonsView.OnSeekBarW
 import com.android.systemui.res.R;
 import com.android.systemui.util.settings.SecureSettings;
 
-import com.google.android.material.materialswitch.MaterialSwitch;
+import android.widget.Switch;
 
 import org.junit.After;
 import org.junit.Before;
@@ -98,8 +98,8 @@ public class WindowMagnificationSettingsTest extends SysuiTestCase {
 
     private ViewGroup mSettingView;
     private SeekBarWithIconButtonsView mZoomSeekbar;
-    private MaterialSwitch mMagnifyTypingSwitch;
-    private MaterialSwitch mMagnifyKeyboardSwitch;
+    private Switch mMagnifyTypingSwitch;
+    private Switch mMagnifyKeyboardSwitch;
     @Mock
     private AccessibilityManager mAccessibilityManager;
     @Mock
@@ -138,9 +138,9 @@ public class WindowMagnificationSettingsTest extends SysuiTestCase {
         mSettingView = mWindowMagnificationSettings.getSettingView();
         mZoomSeekbar = mSettingView.findViewById(R.id.magnifier_zoom_slider);
         mMagnifyTypingSwitch =
-                (MaterialSwitch) mSettingView.findViewById(R.id.magnifier_typing_switch);
+                (Switch) mSettingView.findViewById(R.id.magnifier_typing_switch);
         mMagnifyKeyboardSwitch =
-                (MaterialSwitch) mSettingView.findViewById(R.id.magnifier_keyboard_switch);
+                (Switch) mSettingView.findViewById(R.id.magnifier_keyboard_switch);
         mCallbackMagnifierScaleCaptor = ArgumentCaptor.forClass(Float.class);
     }
 

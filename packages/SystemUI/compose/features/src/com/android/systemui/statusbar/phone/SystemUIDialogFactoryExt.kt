@@ -240,6 +240,55 @@ fun SystemUIDialogFactory.createBottomSheet(
                     } else {
                         null
                     }
+                // Loxy 215e-6j (16 Dec): with the "alt_sayfa" place on, the sheet is THE system glass (lens, the real
+                // backdrop, the edge strip): it floats 8 dp in from the sides and the bottom with every corner round
+                // (never a square edge), and AOSP's blur region (it would frost the glass) and fill go.
+                val loxySheetGlass =
+                    com.android.systemui.loxy.qs.rememberLoxyPlaceSystemGlass(LOXY_SHEET_GLASS_PLACE)
+                val loxySheetBody: @Composable () -> Unit = {
+                    Box(
+                        Modifier.padding(
+                            bottom =
+                                with(LocalDensity.current) {
+                                    WindowInsets.safeDrawing.getBottom(this).toDp()
+                                }
+                        )
+                    ) {
+                        if (isDraggable) {
+                            Column(
+                                Modifier.wrapContentWidth(Alignment.CenterHorizontally),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                DragHandle(dialog)
+                                content(dialog)
+                            }
+                        } else {
+                            content(dialog)
+                        }
+                    }
+                }
+                if (loxySheetGlass) {
+                    Box(
+                        Modifier.bottomSheetPaddings()
+                            // consume input so it doesn't get to the parent Composable
+                            .bottomSheetClickable {}
+                            .widthIn(
+                                max =
+                                    if (maxWidth.isSpecified) maxWidth
+                                    else DraggableBottomSheet.MaxWidth
+                            )
+                            .padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
+                    ) {
+                        com.android.systemui.loxy.qs.LoxyPlaceSystemGlass(
+                            place = LOXY_SHEET_GLASS_PLACE,
+                            radius = radius,
+                            modifier = Modifier.matchParentSize(),
+                        )
+                        Surface(shape = RoundedCornerShape(radius), color = Color.Transparent) {
+                            loxySheetBody()
+                        }
+                    }
+                } else {
                 Surface(
                     modifier =
                         Modifier.bottomSheetPaddings()
@@ -268,31 +317,16 @@ fun SystemUIDialogFactory.createBottomSheet(
                             containerColorProvider()
                         },
                 ) {
-                    Box(
-                        Modifier.padding(
-                            bottom =
-                                with(LocalDensity.current) {
-                                    WindowInsets.safeDrawing.getBottom(this).toDp()
-                                }
-                        )
-                    ) {
-                        if (isDraggable) {
-                            Column(
-                                Modifier.wrapContentWidth(Alignment.CenterHorizontally),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                DragHandle(dialog)
-                                content(dialog)
-                            }
-                        } else {
-                            content(dialog)
-                        }
-                    }
+                    loxySheetBody()
+                }
                 }
             }
         },
     )
 }
+
+/** Loxy 215e-6j: the Loxy UI glass place of SystemUI's bottom sheets. */
+private const val LOXY_SHEET_GLASS_PLACE = "alt_sayfa"
 
 private fun createBackgroundBlurDrawable(dialog: Dialog): BackgroundBlurDrawable {
     val blurDrawable = dialog.window!!.decorView.getViewRootImpl().createBackgroundBlurDrawable()

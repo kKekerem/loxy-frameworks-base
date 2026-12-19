@@ -39,6 +39,7 @@ import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.inspector.InspectableProperty;
 
 import com.android.internal.R;
+import com.android.internal.loxy.LoxySeekBar;
 import com.android.internal.annotations.VisibleForTesting;
 import com.android.internal.util.Preconditions;
 
@@ -98,6 +99,12 @@ public abstract class AbsSeekBar extends ProgressBar {
     private float mTouchDownX;
     @UnsupportedAppUsage
     private boolean mIsDragging;
+
+    /** Loxy (item 273): the system slider's own drawing and springs; null = AOSP's drawables. */
+    private LoxySeekBar mLoxy;
+    /** The theme's thumb / track at construction: if the app replaces either, AOSP draws this bar. */
+    private Drawable mLoxyThumb;
+    private Drawable mLoxyTrack;
     private float mTouchThumbOffset = 0.0f;
 
     private List<Rect> mUserGestureExclusionRects = Collections.emptyList();
@@ -176,6 +183,28 @@ public abstract class AbsSeekBar extends ProgressBar {
         mScaledTouchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
         mThumbExclusionMaxSize = getResources().getDimensionPixelSize(
                 com.android.internal.R.dimen.seekbar_thumb_exclusion_max_size);
+
+        // Loxy: the approved Stüdyo slider is the system's default slider — not for a RatingBar, and not for a bar
+        // whose XML or style brings its own thumb / track (a special-purpose bar keeps its look).
+        if (this instanceof SeekBar) {
+            final TypedArray own = context.obtainStyledAttributes(attrs, R.styleable.SeekBar, 0, 0);
+            final TypedArray ownTrack = context.obtainStyledAttributes(attrs, R.styleable.ProgressBar, 0, 0);
+            final boolean custom = own.hasValue(R.styleable.SeekBar_thumb)
+                    || ownTrack.hasValue(R.styleable.ProgressBar_progressDrawable);
+            own.recycle();
+            ownTrack.recycle();
+            if (!custom) {
+                mLoxy = LoxySeekBar.create(this);
+                mLoxyThumb = mThumb;
+                mLoxyTrack = getProgressDrawable();
+            }
+        }
+    }
+
+    /** Loxy draws this bar: the app has not replaced the theme's thumb / track. */
+    private boolean loxy() {
+        return mLoxy != null && mThumb == mLoxyThumb && getProgressDrawable() == mLoxyTrack
+                && !isIndeterminate();
     }
 
     /**
@@ -624,6 +653,10 @@ public abstract class AbsSeekBar extends ProgressBar {
         if (mTickMark != null) {
             mTickMark.jumpToCurrentState();
         }
+
+        if (mLoxy != null) {
+            mLoxy.jumpToCurrentState();
+        }
     }
 
     @Override
@@ -661,6 +694,12 @@ public abstract class AbsSeekBar extends ProgressBar {
     void onVisualProgressChanged(int id, float scale) {
         super.onVisualProgressChanged(id, scale);
 
+        if (id == R.id.progress && loxy()) {
+            // the real value (not ProgressBar's 80 ms visual animation): a spring takes the thumb there, unless the
+            // user is dragging it
+            mLoxy.setTarget(getScale(), mIsDragging && isPressed());
+        }
+
         if (id == R.id.progress) {
             final Drawable thumb = mThumb;
             if (thumb != null) {
@@ -679,6 +718,9 @@ public abstract class AbsSeekBar extends ProgressBar {
         super.onSizeChanged(w, h, oldw, oldh);
 
         updateThumbAndTrackPos(w, h);
+        if (mLoxy != null) {
+            mLoxy.snap(getScale());
+        }
     }
 
     private void updateThumbAndTrackPos(int w, int h) {
@@ -825,6 +867,18 @@ public abstract class AbsSeekBar extends ProgressBar {
 
     @Override
     protected synchronized void onDraw(Canvas canvas) {
+        if (loxy()) {
+            final int range = getMax() - getMin();
+            final int secondary = getSecondaryProgress();
+            final float sec = range > 0 && secondary > getMin()
+                    ? (secondary - getMin()) / (float) range : -1f;
+            final ColorStateList tint = getProgressTintList();
+            mLoxy.draw(canvas, getWidth(), getHeight(), mPaddingLeft, mPaddingTop, mPaddingRight, mPaddingBottom,
+                    isLayoutRtl() && mMirrorForRtl, isEnabled(), isFocused() && !isInTouchMode(), sec,
+                    tint != null ? tint.getDefaultColor() : 0,
+                    mTickMark != null && range > 1 && range <= 100 ? range : 0);
+            return;
+        }
         super.onDraw(canvas);
         drawThumb(canvas);
     }
@@ -906,6 +960,9 @@ public abstract class AbsSeekBar extends ProgressBar {
         dw += mPaddingLeft + mPaddingRight;
         dh += mPaddingTop + mPaddingBottom;
 
+        if (loxy()) {
+            dh = Math.max(dh, mLoxy.minHeight() + mPaddingTop + mPaddingBottom);
+        }
         setMeasuredDimension(resolveSizeAndState(dw, widthMeasureSpec, 0),
                 resolveSizeAndState(dh, heightMeasureSpec, 0));
     }
@@ -914,6 +971,11 @@ public abstract class AbsSeekBar extends ProgressBar {
     public boolean onTouchEvent(MotionEvent event) {
         if (!mIsUserSeekable || !isEnabled()) {
             return false;
+        }
+
+        if (event.getAction() == MotionEvent.ACTION_DOWN && loxy()) {
+            mLoxy.userStart(getProgress());
+            mLoxy.touchDown();
         }
 
         switch (event.getAction()) {
@@ -956,6 +1018,10 @@ public abstract class AbsSeekBar extends ProgressBar {
                     trackTouchEvent(event);
                     onStopTrackingTouch();
                 }
+                if (mLoxy != null) {
+                    mLoxy.touchUp();
+                    mLoxy.userDone();
+                }
                 // ProgressBar doesn't know to repaint the thumb drawable
                 // in its inactive state when the touch stops (because the
                 // value has not apparently changed)
@@ -963,6 +1029,10 @@ public abstract class AbsSeekBar extends ProgressBar {
                 break;
 
             case MotionEvent.ACTION_CANCEL:
+                if (mLoxy != null) {
+                    mLoxy.touchUp();
+                    mLoxy.userDone();
+                }
                 if (mIsDragging) {
                     onStopTrackingTouch();
                     setPressed(false);
@@ -1028,6 +1098,10 @@ public abstract class AbsSeekBar extends ProgressBar {
 
         setHotspot(x, y);
         setProgressInternal(Math.round(progress), true, false);
+        if (loxy()) {
+            final int steps = getMax() - getMin();
+            mLoxy.userProgress(getProgress(), getMin(), getMax(), mTickMark != null || steps <= 20);
+        }
     }
 
     /**

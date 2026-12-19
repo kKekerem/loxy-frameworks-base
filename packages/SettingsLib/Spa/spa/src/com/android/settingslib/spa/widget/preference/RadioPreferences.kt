@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.IntState
 import androidx.compose.runtime.mutableIntStateOf
@@ -46,6 +45,7 @@ import com.android.settingslib.spa.framework.theme.isSpaExpressiveEnabled
 import com.android.settingslib.spa.widget.ui.Category
 import com.android.settingslib.spa.widget.ui.SettingsBody
 import com.android.settingslib.spa.widget.ui.SettingsListItem
+import androidx.compose.ui.viewinterop.AndroidView
 
 @Composable
 fun RadioPreferences(model: ListPreferenceModel) {
@@ -87,7 +87,23 @@ fun Radio2(
                 ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RadioButton(selected = selected, onClick = null, enabled = enabled)
+        // Loxy (item 273): THE system radio (android.widget.RadioButton → LoxyMark, Stüdyo onay_radyo v3); the row
+        // takes the tap and is the accessibility node
+        AndroidView(
+            factory = { ctx ->
+                android.widget.RadioButton(ctx).apply {
+                    background = null
+                    isClickable = false
+                    isFocusable = false
+                    importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    isChecked = selected
+                }
+            },
+            update = { rb ->
+                if (rb.isChecked != selected) rb.isChecked = selected
+                rb.isEnabled = enabled
+            },
+        )
         Spacer(
             modifier =
                 Modifier.width(

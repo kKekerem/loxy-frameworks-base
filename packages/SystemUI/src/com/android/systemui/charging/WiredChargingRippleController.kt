@@ -123,6 +123,28 @@ constructor(
             }
         batteryController.addCallback(batteryStateChangeCallback)
         if (pluggedIn) updateLoxyGlow(true)
+        // Items 23 / 24: the glow lives on the lock screen and the AOD only; in apps it was one more always-on
+        // window (an HWC plane taken from the big layers). Screen off / on and unlock re-check where we are.
+        try {
+            context.registerReceiver(
+                object : android.content.BroadcastReceiver() {
+                    override fun onReceive(c: Context, i: android.content.Intent) {
+                        updateLoxyGlow(pluggedIn)
+                        // the keyguard may settle a moment after the broadcast
+                        loxyHandler.removeCallbacks(loxyGlowRecheck)
+                        loxyHandler.postDelayed(loxyGlowRecheck, 800L)
+                    }
+                },
+                android.content.IntentFilter().apply {
+                    addAction(android.content.Intent.ACTION_SCREEN_OFF)
+                    addAction(android.content.Intent.ACTION_SCREEN_ON)
+                    addAction(android.content.Intent.ACTION_USER_PRESENT)
+                },
+                Context.RECEIVER_EXPORTED,
+            )
+        } catch (e: RuntimeException) {
+            android.util.Log.w("LoxyChargeGlow", "lock screen tracking unavailable", e)
+        }
 
         val configurationChangedListener =
             object : ConfigurationController.ConfigurationListener {
@@ -172,6 +194,12 @@ constructor(
     // Loxy: a thin green glow above the charging port for as long as a charger is plugged in
     // (user decision 23 Oct). Not shown when the charging animation is off.
     private var loxyGlow: LoxyChargeGlowView? = null
+    private val loxyHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val loxyGlowRecheck = Runnable { updateLoxyGlow(pluggedIn) }
+
+    /** The lock screen or the AOD is showing (the glow's only home). */
+    private fun loxyOnKeyguard(): Boolean =
+        context.getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
 
     private fun updateLoxyGlow(plugged: Boolean) {
         val mode =
@@ -179,7 +207,7 @@ constructor(
                 ?: "energy"
         val wireless = batteryController.isPluggedInWireless || batteryController.isChargingSourceDock
         // Loxy 144: "notch" = the island shows charging from the notch, nothing full screen here
-        if (plugged && mode != "off" && mode != "notch" && !wireless) {
+        if (plugged && mode != "off" && mode != "notch" && !wireless && loxyOnKeyguard()) {
             val view =
                 loxyGlow
                     ?: LoxyChargeGlowView(context, normalizedPortPosX).also {

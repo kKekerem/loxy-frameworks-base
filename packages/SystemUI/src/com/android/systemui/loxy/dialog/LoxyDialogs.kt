@@ -83,11 +83,18 @@ object LoxyDialogs {
                 attrs.blurBehindRadius = LoxyMaterials.blurRadiusPx(LoxyMaterial.DIALOG, 0)
                 window.attributes = attrs
             }
+            // 215e-6e (16 Dec): the dialog card is the system glass of the "uyari" place (the drawn fill and
+            // the old gradient rim stay off then; the system glass draws the edge strip)
+            val glass = LoxyMaterials.systemGlass(target, DIALOG_GLASS_PLACE)
+            findLoxyBackground(target.background)?.setSystemGlass(glass)
             styleSwitches(window.decorView)
         } catch (e: RuntimeException) {
             Log.w(TAG, "Unable to apply the Loxy dialog style", e)
         }
     }
+
+    /** The Loxy UI glass place of SystemUI dialogs (com.android.internal.loxy.LoxyMaterial.PLACES). */
+    private const val DIALOG_GLASS_PLACE = "uyari"
 
     /** Replaces the look of every [Switch] below [root] with the LTD pill switch. */
     @JvmStatic
@@ -186,6 +193,15 @@ class LoxyDialogBackground(context: Context, fill: Int) : GradientDrawable() {
         invalidateSelf()
     }
 
+    /** 215e-6e: the view is the system glass; this drawable then only gives the shape (outline). */
+    private var systemGlass = false
+
+    fun setSystemGlass(on: Boolean) {
+        if (on == systemGlass) return
+        systemGlass = on
+        invalidateSelf()
+    }
+
     private fun rebuild() {
         path.reset()
         val b = bounds
@@ -198,7 +214,7 @@ class LoxyDialogBackground(context: Context, fill: Int) : GradientDrawable() {
 
     override fun draw(canvas: Canvas) {
         rebuild()
-        if (path.isEmpty) return
+        if (path.isEmpty || systemGlass) return
         val base = color?.defaultColor ?: Color.WHITE
         paint.color = base
         paint.alpha = Color.alpha(base) * alpha / 255

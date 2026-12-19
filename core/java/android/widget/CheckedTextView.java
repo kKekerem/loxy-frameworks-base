@@ -121,6 +121,9 @@ public class CheckedTextView extends TextView implements Checkable {
         a.recycle();
 
         applyCheckMarkTint();
+
+        // Loxy (item 273): the approved Stüdyo marks where the theme's choice indicator would be drawn
+        com.android.internal.loxy.LoxyMark.applyChecked(this, context, attrs, defStyleAttr, defStyleRes);
     }
 
     public void toggle() {

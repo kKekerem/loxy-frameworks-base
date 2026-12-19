@@ -866,6 +866,15 @@ public class AlertController {
             }
         }
 
+        // Loxy (item 273): the approved Stüdyo alert buttons — glass capsules, two side by side, more stacked.
+        final Button[] loxy = com.android.internal.loxy.LoxyAlert.buttons(mButtonPositive, mButtonNegative,
+                mButtonNeutral, mButtonHandler);
+        if (loxy != null) {
+            mButtonPositive = loxy[0];
+            mButtonNegative = loxy[1];
+            mButtonNeutral = loxy[2];
+        }
+
         final boolean hasButtons = whichButtons != 0;
         if (!hasButtons) {
             buttonPanel.setVisibility(View.GONE);

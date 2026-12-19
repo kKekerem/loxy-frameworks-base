@@ -49,9 +49,20 @@ constructor(
                     }
                 }
                 is QSTileUserAction.LongClick -> {
+                    // Loxy 226 (16 Dec): the theme lives in Loxy UI > Tema ve renk (one place)
                     qsTileIntentUserActionHandler.handle(
                         action.expandable,
-                        Intent(Settings.ACTION_DARK_THEME_SETTINGS),
+                        Intent()
+                            .setClassName(
+                                "com.android.settings",
+                                "com.android.settings.Settings\$LoxyDashboardActivity",
+                            )
+                            .putExtra(
+                                ":settings:show_fragment_args",
+                                android.os.Bundle().apply {
+                                    putString("loxy_page", "loxy_page_appearance")
+                                },
+                            ),
                     )
                 }
                 is QSTileUserAction.ToggleClick -> {}

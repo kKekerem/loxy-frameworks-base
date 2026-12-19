@@ -37,6 +37,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.android.systemui.loxy.rememberLoxyString
 import com.android.systemui.plugins.ActivityStarter
+import com.android.systemui.res.R
+import androidx.compose.ui.res.dimensionResource
 import com.loxy.common.LoxyCanvasLayout
 import com.loxy.common.LoxyCanvasRenderer
 import com.loxy.common.LoxyDesign
@@ -59,7 +61,13 @@ fun LoxyLockWidgetsArea(activityStarter: ActivityStarter, modifier: Modifier = M
         factory = { ctx -> LoxyLockWidgetGrid(ctx, activityStarter) {} },
         update = { grid -> grid.refresh() },
         modifier =
-            modifier.fillMaxWidth().padding(horizontal = LoxyDesign.PAGE_MARGIN.dp, vertical = 8.dp),
+            // item 224: the same side lines as the notification cards below (not 12 dp next to their 16 dp)
+            modifier
+                .fillMaxWidth()
+                .padding(
+                    horizontal = dimensionResource(R.dimen.notification_side_paddings_single),
+                    vertical = 8.dp,
+                ),
     )
 }
 
@@ -91,8 +99,9 @@ fun LoxyCanvasWidgetsArea(activityStarter: ActivityStarter, modifier: Modifier =
                     AndroidView(
                         factory = { s.frame },
                         update = { frame ->
-                            frame.alpha = s.item.element.alpha
-                            frame.visibility = if (awake) View.VISIBLE else View.INVISIBLE
+                            // item 223: in on the system spring when the lock screen wakes
+                            if (awake) LoxyWidgetSpring.show(frame, s.item.element.alpha)
+                            else LoxyWidgetSpring.hide(frame)
                         },
                     )
                 }
@@ -105,14 +114,21 @@ fun LoxyCanvasWidgetsArea(activityStarter: ActivityStarter, modifier: Modifier =
         val insets = view.rootWindowInsets?.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars())
         // Item 120: the canvas starts below the notch, never in it.
         area.set(0, LoxyCanvasRenderer.canvasTop(view), width, height - (insets?.bottom ?: 0))
+        // Item 224 (16 Dec): the canvas cells run edge to edge and touch each other; a widget's glass then sat on the
+        // screen edge and against its neighbour. At the screen edges it keeps the notification cards' side line, between
+        // cells a gutter (half on each side).
+        val side = view.resources.getDimensionPixelSize(R.dimen.notification_side_paddings_single)
+        val half = 4f * view.resources.displayMetrics.density
         val rects =
             shown.map { s ->
                 LoxyCanvasRenderer.cellRect(s.item.element, area, LoxyCanvasLayout.LOCK, cell)
+                val l = if (cell.left <= area.left + 0.5f) area.left + side.toFloat() else cell.left + half
+                val r = if (cell.right >= area.right - 0.5f) area.right - side.toFloat() else cell.right - half
                 Rect(
-                    cell.left.roundToInt(),
-                    cell.top.roundToInt(),
-                    cell.right.roundToInt(),
-                    cell.bottom.roundToInt(),
+                    l.roundToInt(),
+                    (cell.top + half).roundToInt(),
+                    r.roundToInt(),
+                    (cell.bottom - half).roundToInt(),
                 )
             }
         val placeables =

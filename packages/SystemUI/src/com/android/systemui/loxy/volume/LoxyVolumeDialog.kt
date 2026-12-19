@@ -61,7 +61,15 @@ object LoxyVolumeDialog {
      */
     @JvmStatic
     fun suppressedForNotch(): Boolean {
-        if (LoxyPrefs.getString(LoxyKeys.VOLUME_POSITION, POSITION_NOTCH) != POSITION_NOTCH) {
+        val position = LoxyPrefs.getString(LoxyKeys.VOLUME_POSITION, POSITION_NOTCH)
+        // 209b (16 Dec): a HUD type (B, C, D of the Studio round "hud") shows its own indicator at the volume
+        // rocker; the panel opens only when the indicator's tap asked for it
+        if (LoxyVolumeHud.isHud(position)) {
+            if (LoxyVolumeHud.panelAsked()) return false
+            LoxyVolumeHud.onKey(LoxyPrefs.context(), position)
+            return true
+        }
+        if (position != POSITION_NOTCH) {
             return false
         }
         if (!LoxyPrefs.getBool(LoxySysuiKeys.ISLAND_VISIBLE, false)) return false
@@ -108,11 +116,89 @@ object LoxyVolumeDialog {
      * clipped to the panel) where the device can blur; otherwise glass is the opaque acrylic
      * fallback of [LoxyMaterials.fillAlpha] (constitution: Kawase blur or opaque acrylic).
      */
+    /** 215e-6 (16 Dec): the glass place of the volume panel (LoxyMaterial.PLACES). */
+    private const val VOLUME_GLASS_PLACE = "ses_paneli"
+
+    /**
+     * 215e-6: while [v] is system glass, AOSP's own [blur, fill] background pair stays (its binders cast it) but
+     * draws nothing: no blur region on the window layer (it would frost the glass layer under the window) and no
+     * fill over the glass. A plain AOSP background (blur unsupported) is emptied the same way. Call after every
+     * place AOSP sets the pair up again.
+     */
+    @JvmStatic
+    fun keepSystemGlass(v: View) {
+        if (!v.isLoxyGlass) return
+        if (v.outlineProvider !== SHAPE_LAYER_OUTLINE) v.outlineProvider = SHAPE_LAYER_OUTLINE
+        when (val bg = v.background) {
+            is android.graphics.drawable.LayerDrawable -> {
+                if (bg.numberOfLayers == 2) {
+                    (bg.getDrawable(0) as? com.android.internal.graphics.drawable.BackgroundBlurDrawable)
+                        ?.setBlurRadius(0)
+                    (bg.getDrawable(1) as? android.graphics.drawable.GradientDrawable)
+                        ?.setColor(android.graphics.Color.TRANSPARENT)
+                }
+            }
+            is android.graphics.drawable.GradientDrawable -> {
+                // resource drawables share their state: mutate before emptying
+                (bg.mutate() as android.graphics.drawable.GradientDrawable)
+                    .setColor(android.graphics.Color.TRANSPARENT)
+            }
+            else -> {}
+        }
+    }
+
+    /**
+     * 215e-6i: the glass takes the view's outline. AOSP's [BackgroundBlurDrawable, GradientDrawable] pair reports the
+     * blur layer's outline first, and that one is a plain rectangle (BackgroundBlurDrawable has no outline of its
+     * own) — the glass would have lost AOSP's rounded shape. The shape layer's outline is used instead.
+     */
+    private val SHAPE_LAYER_OUTLINE =
+        object : android.view.ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: android.graphics.Outline) {
+                val bg = view.background
+                var shape: android.graphics.drawable.Drawable? = bg
+                if (bg is android.graphics.drawable.LayerDrawable) {
+                    shape = null
+                    for (i in 0 until bg.numberOfLayers) {
+                        val d = bg.getDrawable(i)
+                        if (d is android.graphics.drawable.GradientDrawable) {
+                            shape = d
+                            break
+                        }
+                    }
+                }
+                outline.setEmpty()
+                shape?.getOutline(outline)
+                if (outline.isEmpty) android.view.ViewOutlineProvider.BACKGROUND.getOutline(view, outline)
+            }
+        }
+
+    /** 215e-6i: a floating stream slider (the other streams beside the main one) is the same system glass. */
+    @JvmStatic
+    fun floatingGlass(v: View) {
+        if (LoxyMaterials.systemGlass(v, VOLUME_GLASS_PLACE)) keepSystemGlass(v)
+    }
+
     @JvmStatic
     fun applyMaterial(root: View) {
+        // 215e-6: the panel is the system glass when its place is on in Loxy UI (glass decides, not the old
+        // VOLUME material); the old material path below runs only when the place is off.
+        var glass = false
+        for (id in intArrayOf(R.id.volume_dialog_background, R.id.ringer_buttons_background)) {
+            val v = root.findViewById<View>(id) ?: continue
+            if (LoxyMaterials.systemGlass(v, VOLUME_GLASS_PLACE)) {
+                glass = true
+                removeBackdropBlur(v)
+                v.alpha = 1f
+                if (v.foreground is LoxySpecularEdgeDrawable) v.foreground = null
+                keepSystemGlass(v)
+                // AOSP builds its pair after attach (updateBackground): empty it again then
+                v.post { keepSystemGlass(v) }
+            }
+        }
+        if (glass) return
         if (LoxyPrefs.material(root.context, LoxyMaterial.VOLUME) == null) return
         val alpha = LoxyMaterials.fillAlpha(LoxyMaterial.VOLUME) / 255f
-        val rim = LoxyMaterials.wantsSpecularEdge(LoxyMaterial.VOLUME)
         val radius =
             root.resources.getDimensionPixelSize(R.dimen.volume_dialog_background_corner_radius)
         val blur = LoxyMaterials.wantsBackdropBlur(LoxyMaterial.VOLUME)
@@ -129,12 +215,9 @@ object LoxyVolumeDialog {
             }
         }
         val background = root.findViewById<View>(R.id.volume_dialog_background) ?: return
-        if (rim) {
-            if (background.foreground !is LoxySpecularEdgeDrawable) {
-                background.foreground = LoxySpecularEdgeDrawable(radius.toFloat())
-            }
-        } else if (background.foreground is LoxySpecularEdgeDrawable) {
-            background.foreground = null
+        // the system edge strip is on every object, glass on or off (15 Dec main directive)
+        if (background.foreground !is LoxySpecularEdgeDrawable) {
+            background.foreground = LoxySpecularEdgeDrawable(radius.toFloat())
         }
     }
 
@@ -163,6 +246,9 @@ object LoxyVolumeDialog {
                         ?.getDrawable(1) as? android.graphics.drawable.GradientDrawable
                         ?: original
                 val fill = base.constantState?.newDrawable(v.resources)?.mutate() ?: base
+                // items 25 / 26: a neutral veil over the blur, not the wallpaper-derived panel colour
+                (fill as? android.graphics.drawable.GradientDrawable)
+                    ?.setColor(LoxyMaterials.neutralVeil(v.context, 255))
                 fill.alpha = fillAlpha
                 v.background = android.graphics.drawable.LayerDrawable(arrayOf(blurLayer, fill))
             } catch (e: RuntimeException) {

@@ -49,6 +49,14 @@ import com.google.android.material.slider.Slider;
  * A {@link Preference} that displays a {@link Slider}.
  */
 public class SliderPreference extends Preference {
+    /** Loxy (item 273): called at the end of every bind; Settings draws its sliders as the system slider. */
+    public interface LoxyBindHook {
+        void onBind(Slider slider);
+    }
+
+    /** Set by the app (Settings: SettingsApplication). */
+    public static LoxyBindHook sLoxyBindHook;
+
     private static final String TAG = "SliderPreference";
     public static final int HAPTIC_FEEDBACK_MODE_NONE = 0;
     public static final int HAPTIC_FEEDBACK_MODE_ON_TICKS = 1;
@@ -424,6 +432,10 @@ public class SliderPreference extends Preference {
 
         ImageView iconEndView = (ImageView) holder.findViewById(R.id.icon_end);
         updateIconEndIfNeeded(iconEndView);
+
+        if (sLoxyBindHook != null) {
+            sLoxyBindHook.onBind(mSlider);
+        }
     }
 
     /**

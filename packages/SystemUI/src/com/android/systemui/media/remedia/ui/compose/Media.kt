@@ -434,8 +434,18 @@ private fun Card(
         stlState.setTargetScene(targetScene = cardStyle.toScene(), animationScope = this)
     }
 
+    // Loxy 215e-6h: with the "medya_kontrol" place on, the card is THE system glass (lens, the real backdrop, the
+    // edge strip) instead of the full-bleed artwork; the artwork moves into the icon slot (CardForegroundContent).
+    val loxyGlass =
+        com.android.systemui.loxy.qs.rememberLoxyPlaceSystemGlass(LOXY_MEDIA_GLASS_PLACE)
     Box(modifier) {
-        if (carouselStyle != MediaPresentationStyle.Compact) {
+        if (carouselStyle != MediaPresentationStyle.Compact && loxyGlass) {
+            com.android.systemui.loxy.qs.LoxyPlaceSystemGlass(
+                place = LOXY_MEDIA_GLASS_PLACE,
+                radius = 32.dp,
+                modifier = Modifier.matchParentSize().sysuiResTag(MediaRes.BACKGROUND),
+            )
+        } else if (carouselStyle != MediaPresentationStyle.Compact) {
             CardBackground(
                 image = viewModel.background,
                 colorScheme = colorScheme,
@@ -664,18 +674,42 @@ private fun ContentScope.CardForegroundContent(
                 .semantics { contentDescription = viewModel.contentDescription }
     ) {
         // Always add the first/top row, regardless of presentation style.
+        val loxyGlass =
+            com.android.systemui.loxy.qs.rememberLoxyPlaceSystemGlass(LOXY_MEDIA_GLASS_PLACE)
+        val loxyArt =
+            if (loxyGlass) {
+                val bg = viewModel.background
+                remember(bg) { (bg as? Icon.Loaded)?.asImageBitmap() }
+            } else {
+                null
+            }
         Box(modifier = Modifier.fillMaxWidth()) {
             // Icon.
             Element(key = Media.Elements.AppIcon, modifier = modifier) {
-                Icon(
-                    icon = viewModel.icon,
-                    tint = colorScheme.primary,
-                    modifier =
-                        Modifier.align(Alignment.TopStart)
-                            .padding(top = 16.dp, start = 16.dp)
-                            .size(24.dp)
-                            .clip(CircleShape),
-                )
+                if (loxyArt != null) {
+                    // Loxy 215e-6h: on the glass card the artwork sits in the icon slot (rounded, not cropped
+                    // to a circle) — the card itself no longer shows it.
+                    Image(
+                        bitmap = loxyArt,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier =
+                            Modifier.align(Alignment.TopStart)
+                                .padding(top = 12.dp, start = 12.dp)
+                                .size(32.dp)
+                                .clip(RoundedCornerShape(9.dp)),
+                    )
+                } else {
+                    Icon(
+                        icon = viewModel.icon,
+                        tint = colorScheme.primary,
+                        modifier =
+                            Modifier.align(Alignment.TopStart)
+                                .padding(top = 16.dp, start = 16.dp)
+                                .size(24.dp)
+                                .clip(CircleShape),
+                    )
+                }
             }
 
             Element(
@@ -948,6 +982,9 @@ private fun ContentScope.CompactCardForeground(
         }
     }
 }
+
+/** Loxy 215e-6h: the Loxy UI glass place of the media card. */
+private const val LOXY_MEDIA_GLASS_PLACE = "medya_kontrol"
 
 /** Renders the background of a card, loading the artwork and showing an overlay on top of it. */
 @Composable

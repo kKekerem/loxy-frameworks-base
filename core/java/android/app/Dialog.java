@@ -349,6 +349,8 @@ public class Dialog implements DialogInterface, Window.Callback,
             restoreSoftInputMode = true;
         }
 
+        // Loxy (item 273): a centred dialog grows in from 112 % on a spring, the screen behind dims 20 %
+        com.android.internal.loxy.LoxyAlert.prepareShow(mWindow, mDecor, l);
         mWindowManager.addView(mDecor, l);
         if (restoreSoftInputMode) {
             l.softInputMode &=

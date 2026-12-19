@@ -195,6 +195,7 @@ private fun VolumeDialogSlider(
             LoxySliderThumb(
                 interactionSource = interactions,
                 enabled = !sliderStateModel.isDisabled,
+                vertical = isVolumeDialogVertical,
             )
         },
         accessibilityParams = AccessibilityParams(contentDescription = sliderStateModel.label),

@@ -193,6 +193,13 @@ object KeyguardRootViewBinder {
                         }
                     }
 
+                    launch("$TAG#loxyClockOnlyAod") {
+                        viewModel.loxyAodAmount.collect { aod ->
+                            val a = if (loxyClockOnlyAod(view.context)) 1f - aod else 1f
+                            for (id in loxyClockOnlyHidden) childViews[id]?.transitionAlpha = a
+                        }
+                    }
+
                     launch("$TAG#nonAuthUIAlpha") {
                         viewModel.nonAuthUIAlpha.collect { alpha ->
                             for (childView in childViews) {
@@ -468,7 +475,18 @@ object KeyguardRootViewBinder {
         }
     }
 
-    private fun View.setAodNotifIconContainerIsVisible(isVisible: AnimatedValue<Boolean>) {
+    /** Loxy item 267c: the "orta" AOD style shows only the clock, in the middle (Settings > Kilit ekranı ve AOD). */
+    private fun loxyClockOnlyAod(c: android.content.Context): Boolean =
+        try {
+            com.loxy.common.LoxyKeys.getString(c.contentResolver, com.loxy.common.LoxyKeys.AOD_STYLE, "lock") == "orta"
+        } catch (e: RuntimeException) {
+            false
+        }
+
+    private fun View.setAodNotifIconContainerIsVisible(isVisibleIn: AnimatedValue<Boolean>) {
+        // Loxy item 267c: no notification icons under an "orta" (clock only) AOD
+        val isVisible: AnimatedValue<Boolean> =
+            if (loxyClockOnlyAod(context)) AnimatedValue.NotAnimating(false) else isVisibleIn
         animate().cancel()
         val animatorListener =
             object : AnimatorListenerAdapter() {
@@ -498,7 +516,10 @@ object KeyguardRootViewBinder {
         }
     }
 
-    private fun View.setAodPromotedNotifIsVisible(isVisible: AnimatedValue<Boolean>) {
+    private fun View.setAodPromotedNotifIsVisible(isVisibleIn: AnimatedValue<Boolean>) {
+        // Loxy item 267c: no promoted notification under an "orta" (clock only) AOD
+        val isVisible: AnimatedValue<Boolean> =
+            if (loxyClockOnlyAod(context)) AnimatedValue.NotAnimating(false) else isVisibleIn
         animate().cancel()
         val animatorListener =
             object : AnimatorListenerAdapter() {
@@ -547,6 +568,16 @@ object KeyguardRootViewBinder {
     private val nsslPlaceholderId = R.id.nssl_placeholder
     private val authInteractionProperties = AuthInteractionProperties()
     private val authUiIds = setOf(deviceEntryIcon, indicationArea)
+    // Loxy item 267d: what the "orta" AOD hides (all but the clock)
+    private val loxyClockOnlyHidden =
+        listOf(
+            bcSmartspaceId,
+            sharedR.id.date_smartspace_view,
+            sharedR.id.weather_smartspace_view,
+            largeClockDateId,
+            largeClockWeatherId,
+            indicationArea,
+        )
 
     private const val AOD_ICONS_APPEAR_DURATION: Long = 200
     private const val TAG = "KeyguardRootViewBinder"

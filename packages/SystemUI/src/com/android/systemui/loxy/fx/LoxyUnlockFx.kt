@@ -81,7 +81,7 @@ constructor(
         when (step.transitionState) {
             TransitionState.STARTED -> begin()
             TransitionState.RUNNING -> {
-                if (shader == null) return // "none", or the effect could not start
+                if (variant == NONE) return // "none", or the effect could not start
                 spring.target = step.value.coerceIn(0f, 1f)
                 tick()
             }
@@ -97,7 +97,22 @@ constructor(
 
     private fun begin(): Boolean {
         end(immediately = true)
-        val id = LoxyPrefs.getString(context, LoxyKeys.UNLOCK_EFFECT, NONE)
+        val id = LoxyPrefs.getString(context, LoxyKeys.UNLOCK_EFFECT, AKIS)
+        if (id == AKIS) {
+            // Item 260 (ColorOS "One Take"): the lock screen's own views move, so the system glass on it (its
+            // SurfaceFlinger layers follow the views' render nodes) goes along; a shader would leave it behind
+            val view = shadeWindowController.windowRootView ?: return false
+            if (view.width <= 0 || view.height <= 0) return false
+            view.pivotX = view.width / 2f
+            view.pivotY = view.height * AKIS_PIVOT_Y
+            variant = AKIS
+            target = view
+            shader = null
+            spring.snap(0f)
+            finishing = false
+            apply(0f)
+            return true
+        }
         val source = SOURCES[id] ?: return false
         if (LoxyPrefs.getInt(context, LoxyKeys.QUALITY_TIER, 0) >= 3) return false
         val view = shadeWindowController.windowRootView ?: return false
@@ -158,6 +173,14 @@ constructor(
 
     private fun apply(p: Float) {
         val v = target ?: return
+        if (variant == AKIS) {
+            // shrinks towards the clock and rises; AOSP fades the lock screen out meanwhile
+            val k = 1f - AKIS_SHRINK * p
+            v.scaleX = k
+            v.scaleY = k
+            v.translationY = -AKIS_RISE * v.height * p
+            return
+        }
         val s = shader ?: return
         try {
             s.setFloatUniform("uP", p)
@@ -174,6 +197,13 @@ constructor(
             ticking = false
             Choreographer.getInstance().removeFrameCallback(this)
         }
+        if (variant == AKIS) {
+            target?.let {
+                it.scaleX = 1f
+                it.scaleY = 1f
+                it.translationY = 0f
+            }
+        }
         target?.setRenderEffect(null)
         target = null
         shader = null
@@ -184,7 +214,12 @@ constructor(
     companion object {
         private const val TAG = "LoxyUnlockFx"
 
-        const val NONE = "none" // default
+        const val NONE = "none"
+        /** Item 260: ColorOS "One Take" (the default). */
+        const val AKIS = "akis"
+        private const val AKIS_SHRINK = 0.14f
+        private const val AKIS_RISE = 0.10f
+        private const val AKIS_PIVOT_Y = 0.32f
         const val FADE = "fade"
         const val SWIRL = "swirl"
         const val CURTAIN = "curtain"
@@ -212,6 +247,22 @@ constructor(
                          mix(hash1(i + float2(0.0, 1.0)), hash1(i + float2(1.0, 1.0)), u.x), u.y);
             }
             """
+
+        /**
+         * Item 260 (ColorOS "One Take"): the lock screen recedes as one layer, shrinking towards the clock (a third
+         * of the way down) and rising while it fades. Settings' preview draws this; the lock screen itself moves its
+         * views by the same numbers (AKIS_*), so the system glass rides along.
+         */
+        private const val SRC_AKIS =
+            HEAD +
+                """
+                half4 main(float2 p) {
+                  float2 o = float2(uRes.x * 0.5, uRes.y * 0.32);
+                  float s = 1.0 - 0.14 * uP;
+                  float2 q = o + (p - o + float2(0.0, uRes.y * 0.10 * uP)) / s;
+                  return uContent.eval(q) * half(1.0 - smoothstep(0.30, 0.95, uP));
+                }
+                """
 
         /** The lock screen shrinks back slightly while it fades. */
         private const val SRC_FADE =
@@ -352,6 +403,7 @@ constructor(
 
         private val SOURCES =
             mapOf(
+                AKIS to SRC_AKIS,
                 FADE to SRC_FADE,
                 SWIRL to SRC_SWIRL,
                 CURTAIN to SRC_CURTAIN,

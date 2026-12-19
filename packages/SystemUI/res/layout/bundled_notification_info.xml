@@ -180,8 +180,7 @@
                         android:ellipsize="end"
                         android:lineSpacingExtra="4sp" />
                 </LinearLayout>
-            <com.google.android.material.materialswitch.MaterialSwitch
-                    android:theme="@style/Theme.Material3.DynamicColors.DayNight"
+            <Switch
                     android:id="@+id/feature_toggle"
                     android:filterTouchesWhenObscured="false"
                     android:clickable="true"

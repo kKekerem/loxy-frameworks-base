@@ -79,10 +79,8 @@
                     android:clickable="false"
                     android:textAppearance="@style/TextAppearance.TileDetailsEntryTitle" />
 
-                <com.google.android.material.materialswitch.MaterialSwitch
+                <Switch
                     android:id="@+id/bluetooth_toggle"
-                    android:scaleX="0.77"
-                    android:scaleY="0.77"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="@dimen/bluetooth_details_toggle_row_margin_end"
@@ -90,7 +88,6 @@
                     android:focusable="true"
                     android:clickable="true"
                     android:contentDescription="@string/turn_on_bluetooth"
-                    android:theme="@style/Theme.Material3.DynamicColors.DayNight"
                     style="@style/SettingslibSwitchStyle.Expressive"
                     tools:ignore="UseSwitchCompatOrMaterialXml" />
             </LinearLayout>
@@ -126,10 +123,8 @@
                     android:clickable="false"
                     android:textAppearance="@style/TextAppearance.TileDetailsEntryTitle" />
 
-                <com.google.android.material.materialswitch.MaterialSwitch
+                <Switch
                     android:id="@+id/bluetooth_auto_on_toggle"
-                    android:scaleX="0.77"
-                    android:scaleY="0.77"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="@dimen/bluetooth_details_toggle_row_margin_end"
@@ -137,7 +132,6 @@
                     android:focusable="true"
                     android:clickable="true"
                     android:contentDescription="@string/turn_on_bluetooth_auto_tomorrow"
-                    android:theme="@style/Theme.Material3.DynamicColors.DayNight"
                     style="@style/SettingslibSwitchStyle.Expressive"
                     tools:ignore="UseSwitchCompatOrMaterialXml" />
             </LinearLayout>

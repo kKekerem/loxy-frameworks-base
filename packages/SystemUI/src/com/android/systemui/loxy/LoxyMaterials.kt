@@ -135,19 +135,73 @@ object LoxyMaterials {
     @JvmStatic
     fun shadePanel(context: Context, aospColor: Int, blurSupported: Boolean): Int {
         val spec = LoxyPrefs.material(context, LoxyMaterial.SHADE) ?: return aospColor
+        // Items 25 / 26 (15 Dec): the panel kept the wallpaper-derived Material You surface colour and only lost
+        // alpha, so a purple-blue wallpaper made the shade blue ("opaque colour with transparency added"). The
+        // see-through materials now lay a NEUTRAL veil over the blur: graphite on dark, frost on light, black in
+        // "Ekstra koyu"; never the wallpaper hue. Item 45 (the user's later word, 11 Nov 18:00): a very faint ~5 %
+        // wash of the accent behind the shade and the app drawer.
+        val neutral = accentWash(context, neutralVeil(context, 255))
         return when (spec.material) {
             LoxyMaterial.OPAQUE -> ColorUtils.setAlphaComponent(aospColor, 255)
-            LoxyMaterial.TRANSPARENT -> ColorUtils.setAlphaComponent(aospColor, 0)
-            LoxyMaterial.TRANSLUCENT -> ColorUtils.setAlphaComponent(aospColor, spec.fillAlpha)
+            LoxyMaterial.TRANSPARENT -> ColorUtils.setAlphaComponent(neutral, 0)
+            LoxyMaterial.TRANSLUCENT -> ColorUtils.setAlphaComponent(neutral, spec.fillAlpha)
             else -> {
                 if (blurSupported && spec.needsBlur()) {
-                    ColorUtils.setAlphaComponent(aospColor, spec.fillAlpha)
+                    ColorUtils.setAlphaComponent(neutral, spec.fillAlpha)
                 } else {
-                    ColorUtils.setAlphaComponent(aospColor, fillAlpha(LoxyMaterial.SHADE))
+                    // no blur here: an opaque acrylic, still neutral
+                    ColorUtils.setAlphaComponent(neutral, fillAlpha(LoxyMaterial.SHADE))
                 }
             }
         }
     }
+
+    /**
+     * The neutral veil laid over a blurred backdrop (items 25 / 26): graphite on dark, frost on light, black in
+     * "Ekstra koyu"; never the wallpaper hue, never the accent. [alpha] 0..255.
+     */
+    @JvmStatic
+    fun neutralVeil(context: Context, alpha: Int): Int {
+        val night =
+            (context.resources.configuration.uiMode and
+                android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val extraDark = LoxyPrefs.getBool(com.loxy.common.LoxyKeys.EXTRA_DARK_ACTIVE, false)
+        val base =
+            when {
+                night && extraDark -> Color.BLACK
+                night -> Color.rgb(28, 28, 30)
+                else -> Color.rgb(242, 242, 247)
+            }
+        return ColorUtils.setAlphaComponent(base, alpha.coerceIn(0, 255))
+    }
+
+    /** Item 45 (user, 11 Nov 18:00: "çok hafif %5 felan vurgu rengi"): share of the accent in the shade / drawer veil. */
+    const val ACCENT_WASH = 0.05f
+
+    /** [veil] with the faint accent wash of item 45, keeping its alpha. */
+    @JvmStatic
+    fun accentWash(context: Context, veil: Int): Int =
+        ColorUtils.setAlphaComponent(
+            ColorUtils.blendARGB(veil or (0xFF shl 24), LoxyTheme.accent(context) or (0xFF shl 24), ACCENT_WASH),
+            Color.alpha(veil),
+        )
+
+    /**
+     * Item 215e (16 Dec): makes [v] system glass of the Loxy UI [place] ("widget", "ses_paneli", ...) when that place is
+     * glass, or takes the glass off. Returns whether [v] is glass now. Give [v] its shaped background first: the glass
+     * takes the view's outline, and a view without one would get the framework's own shape for good.
+     */
+    @JvmStatic
+    fun systemGlass(v: android.view.View, place: String): Boolean {
+        val on = com.android.internal.loxy.LoxyMaterial.Surface.isGlass(v.context, place)
+        v.setLoxyGlassPlace(if (on) place else null)
+        return on
+    }
+
+    /** The system edge strip for drawables that have no view (Loxy's own surfaces); null before the app exists. */
+    @JvmStatic
+    internal fun appContext(): Context? = android.app.ActivityThread.currentApplication()
 
     /**
      * Scrim behind the shade panels (user, 13 Nov: "blurlar siyahımsı oluyor daha parlak olsun
@@ -228,6 +282,7 @@ class LoxySquircleDrawable(
     private val path = Path()
     private val rect = RectF()
     private var alphaValue = 255
+    private val systemEdge = com.android.internal.loxy.LoxyMaterial.Surface()
 
     fun setFillColor(color: Int) {
         fill.color = color
@@ -244,6 +299,16 @@ class LoxySquircleDrawable(
         specular = enabled
         invalidateSelf()
     }
+
+    /**
+     * Item 215e: the view under this drawable is system glass — the framework draws the body (backdrop, lens, tint)
+     * and the edge strip; this drawable then only gives the view its outline.
+     */
+    var systemGlass: Boolean = false
+        set(value) {
+            field = value
+            invalidateSelf()
+        }
 
     override fun onBoundsChange(bounds: Rect) {
         super.onBoundsChange(bounds)
@@ -268,12 +333,17 @@ class LoxySquircleDrawable(
     }
 
     override fun draw(canvas: Canvas) {
-        if (path.isEmpty) return
+        if (path.isEmpty || systemGlass) return
         val baseAlpha = fill.alpha
         fill.alpha = baseAlpha * alphaValue / 255
         canvas.drawPath(path, fill)
         fill.alpha = baseAlpha
-        if (specular) {
+        // 15 Dec (main directive): every object carries the razor-thin flat strip lit from the top left,
+        // glass on or off; it is the system's strip (Settings > Loxy UI > Malzemeler > Kenar şeridi)
+        val ctx = LoxyMaterials.appContext()
+        if (ctx != null) {
+            systemEdge.drawEdge(canvas, ctx, path, rect, radiusPx, alphaValue)
+        } else if (specular) {
             edge.alpha = alphaValue
             canvas.drawPath(path, edge)
         }
@@ -307,6 +377,9 @@ class LoxySquircleDrawable(
  * The corners use the given circular radii so it lines up with AOSP backgrounds it decorates.
  */
 class LoxySpecularEdgeDrawable(private var radiusPx: Float) : Drawable() {
+    private val systemEdge = com.android.internal.loxy.LoxyMaterial.Surface()
+    private val edgePath = Path()
+    private val edgeRect = RectF()
     private val paint =
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
@@ -337,6 +410,16 @@ class LoxySpecularEdgeDrawable(private var radiusPx: Float) : Drawable() {
     override fun draw(canvas: Canvas) {
         val b = bounds
         if (b.isEmpty) return
+        val ctx = LoxyMaterials.appContext()
+        if (ctx != null) {
+            // the system strip along the panel's own outline (shown by colour, not width)
+            edgeRect.set(b)
+            val er = min(radiusPx, min(edgeRect.width(), edgeRect.height()) / 2f)
+            edgePath.reset()
+            edgePath.addRoundRect(edgeRect, er, er, Path.Direction.CW)
+            systemEdge.drawEdge(canvas, ctx, edgePath, edgeRect, er, alphaValue)
+            return
+        }
         rect.set(b.left + 0.5f, b.top + 0.5f, b.right - 0.5f, b.bottom - 0.5f)
         val r = min(radiusPx, min(rect.width(), rect.height()) / 2f)
         paint.alpha = alphaValue

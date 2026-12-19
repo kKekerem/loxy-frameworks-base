@@ -1505,6 +1505,9 @@ public class PopupWindow {
         // The background owner should be elevated so that it casts a shadow.
         mBackgroundView.setElevation(mElevation);
 
+        // Loxy 215e-6k: menus and popovers are the system glass when their place is on in Loxy UI.
+        com.android.internal.loxy.LoxyMaterial.popupGlass(mBackgroundView, mBackground, mContentView, p);
+
         // We may wrap that in another view, so we'll need to manually specify
         // the surface insets.
         p.setSurfaceInsets(mBackgroundView, true /*manual*/, true /*preservePrevious*/);
@@ -2614,6 +2617,11 @@ public class PopupWindow {
                         }
 
                         final Rect epicenter = getTransitionEpicenter();
+                        // Loxy (item 273): a list menu grows out of its button on the menu spring
+                        if (com.android.internal.loxy.LoxyMenu.springIn(mBackgroundView, mContentView,
+                                epicenter)) {
+                            return;
+                        }
                         enterTransition.setEpicenterCallback(new EpicenterCallback() {
                             @Override
                             public Rect onGetEpicenter(Transition transition) {
@@ -2678,6 +2686,15 @@ public class PopupWindow {
                 // The listener was called. Our job here is done.
                 mCleanupAfterExit = null;
             };
+
+            // Loxy (item 273): a list menu runs back into its button on a spring, then the window goes
+            if (com.android.internal.loxy.LoxyMenu.springOut(mBackgroundView, mContentView, epicenter, () -> {
+                if (mCleanupAfterExit != null) {
+                    mCleanupAfterExit.run();
+                }
+            })) {
+                return;
+            }
 
             final Transition exitTransition = transition.clone();
             exitTransition.addListener(new TransitionListenerAdapter() {

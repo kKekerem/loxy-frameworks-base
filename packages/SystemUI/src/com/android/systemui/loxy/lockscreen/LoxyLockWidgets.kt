@@ -60,6 +60,70 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 
+/** Loxy UI glass place of the lock screen widgets (com.android.internal.loxy.LoxyMaterial.PLACES). */
+private const val LOXY_WIDGET_PLACE = "widget"
+
+/**
+ * Item 223 (16 Dec): a widget on the glass is part of the system material, not a card glued on top of it. Its own
+ * opaque background (Android 12+ `android:id/background`, the view launchers theme) would cover the glass: it goes
+ * transparent, the content stays, the corners come from the glass frame. An image there that is a photo stays
+ * (only plain colour / shape fills go). Called after every layout: RemoteViews updates may set it again.
+ */
+internal fun loxyClearWidgetBackground(hostView: View) {
+    val bg = hostView.findViewById<View>(android.R.id.background) ?: return
+    if (bg.background != null) bg.background = null
+    if (bg is android.widget.ImageView) {
+        val d = bg.drawable
+        if (
+            d is android.graphics.drawable.ColorDrawable ||
+                d is android.graphics.drawable.GradientDrawable ||
+                d is android.graphics.drawable.ShapeDrawable
+        ) {
+            bg.setImageDrawable(null)
+        }
+    }
+}
+
+/**
+ * Item 223: a widget comes in on the system's spring (Anayasa Madde 24 baseline) when the lock screen wakes:
+ * from 94 % and transparent to its place, like the rest of the lock screen; it goes at once (the screen dims).
+ */
+internal object LoxyWidgetSpring {
+    private val springs = java.util.WeakHashMap<View, com.loxy.common.LoxySpringValue>()
+    private val BASELINE = floatArrayOf(900f, 0.85f)
+
+    fun show(frame: View, alpha: Float) {
+        if (frame.visibility == View.VISIBLE && springs[frame] == null) {
+            frame.alpha = alpha
+            return
+        }
+        if (frame.visibility != View.VISIBLE) {
+            frame.visibility = View.VISIBLE
+            frame.alpha = 0f
+            frame.scaleX = 0.94f
+            frame.scaleY = 0.94f
+        }
+        val s =
+            springs.getOrPut(frame) {
+                com.loxy.common.LoxySpringValue(0f, BASELINE) { v, _, settled ->
+                    val t = v.coerceIn(0f, 1.2f)
+                    frame.alpha = alpha * t.coerceAtMost(1f)
+                    frame.scaleX = 0.94f + 0.06f * t
+                    frame.scaleY = 0.94f + 0.06f * t
+                    if (settled) springs.remove(frame)
+                }
+            }
+        s.animateTo(1f)
+    }
+
+    fun hide(frame: View) {
+        springs.remove(frame)?.stop()
+        frame.visibility = View.INVISIBLE
+        frame.scaleX = 1f
+        frame.scaleY = 1f
+    }
+}
+
 /**
  * Lock-screen widgets ([LoxyKeys.LOCK_WIDGETS]): up to [MAX_WIDGETS] app widgets placed on a
  * [GRID] x [GRID] grid below the clock/smartspace, hosted by SystemUI with its own
@@ -438,6 +502,11 @@ class LoxyCanvasWidgetController(
     private fun frame(hostView: AppWidgetHostView, glass: Boolean): View {
         val frame =
             object : FrameLayout(context) {
+                override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+                    super.onLayout(changed, l, t, r, b)
+                    if (glass) loxyClearWidgetBackground(hostView)
+                }
+
                 override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
                     super.onSizeChanged(w, h, oldw, oldh)
                     if (w <= 0 || h <= 0) return
@@ -458,13 +527,16 @@ class LoxyCanvasWidgetController(
                     LoxyTheme.card(context),
                     LoxyMaterials.fillAlpha(LoxyMaterial.LOCK_WIDGET),
                 )
-            frame.background =
+            val shape =
                 LoxySquircleDrawable(
                     fill,
                     LoxyDesign.dp(context, LoxyDesign.RADIUS_L),
                     specular = LoxyMaterials.wantsSpecularEdge(LoxyMaterial.LOCK_WIDGET),
                 )
+            frame.background = shape
             frame.clipToOutline = true
+            // item 215e: the "widget" place of Loxy UI is system glass (shape from the drawable, body by the framework)
+            shape.systemGlass = LoxyMaterials.systemGlass(frame, LOXY_WIDGET_PLACE)
         }
         frame.addView(
             hostView,
@@ -627,16 +699,31 @@ class LoxyLockWidgetGrid(
                     val info = manager.getAppWidgetInfo(id) ?: continue
                     val hostView: AppWidgetHostView = host.createView(context, id, info)
                     val frame =
-                        FrameLayout(context).apply {
+                        object : FrameLayout(context) {
+                                override fun onLayout(
+                                    changed: Boolean,
+                                    l: Int,
+                                    t: Int,
+                                    r: Int,
+                                    b: Int,
+                                ) {
+                                    super.onLayout(changed, l, t, r, b)
+                                    loxyClearWidgetBackground(hostView)
+                                }
+                            }
+                            .apply {
                             tag = entry
-                            background =
+                            val shape =
                                 LoxySquircleDrawable(
                                     fill,
                                     radius,
                                     specular =
                                         LoxyMaterials.wantsSpecularEdge(LoxyMaterial.LOCK_WIDGET),
                                 )
+                            background = shape
                             clipToOutline = true
+                            // item 215e: system glass of the "widget" place
+                            shape.systemGlass = LoxyMaterials.systemGlass(this, LOXY_WIDGET_PLACE)
                             addView(
                                 hostView,
                                 FrameLayout.LayoutParams(

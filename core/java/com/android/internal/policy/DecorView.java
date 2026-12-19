@@ -771,9 +771,17 @@ public class DecorView extends FrameLayout implements RootViewSurfaceTaker, Wind
         }
     }
 
+    /** Loxy 225: the dialog glass was decided for this window (once, after the first real layout). */
+    private boolean mLoxyDialogDone;
+
     @Override
     protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
         super.onLayout(changed, left, top, right, bottom);
+        if (!mLoxyDialogDone && right > left && bottom > top) {
+            mLoxyDialogDone = true;
+            // Loxy 225 (16 Dec): an app's floating dialog is the system glass of "uyari" (see LoxyMaterial)
+            com.android.internal.loxy.LoxyMaterial.dialogGlass(this, mWindow); com.android.internal.loxy.LoxyAlert.adoptDialog(this, mWindow); com.android.internal.loxy.LoxyMaterial.sheetGlass(this, mWindow);
+        }
         if (mApplyFloatingVerticalInsets) {
             offsetTopAndBottom(mFloatingInsets.top);
         }

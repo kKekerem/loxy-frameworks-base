@@ -638,12 +638,29 @@ public class NotificationBackgroundView extends View implements Dumpable,
         invalidate();
     }
 
+    /** Loxy (15 Dec, 215e): the card is the system material of the place "bildirim" (Sıvı cam settings). */
+    private static final String LOXY_PLACE = "bildirim";
+    private final com.android.internal.loxy.LoxyMaterial.Surface mLoxySurface =
+            new com.android.internal.loxy.LoxyMaterial.Surface();
+
     private int loxyCardColor(int tintColor) {
         // 0 means "no tint" for AOSP (tint optimisation); never turn it into a colour.
-        if (tintColor == 0 || LoxyPrefs.material(LoxyMaterial.NOTIF_CARD) == null) {
+        if (tintColor == 0
+                || !com.android.internal.loxy.LoxyMaterial.Surface.isGlass(getContext(), LOXY_PLACE)) {
             return tintColor;
         }
-        return LoxyMaterials.glassCardColor(getContext(), LoxyMaterial.NOTIF_CARD, tintColor);
+        // a colourful (colorized) card keeps its colour; a neutral one becomes the glass veil
+        float[] hsl = new float[3];
+        com.android.internal.graphics.ColorUtils.colorToHSL(tintColor, hsl);
+        if (hsl[1] > 0.15f && hsl[2] > 0.08f && hsl[2] < 0.92f) return tintColor;
+        if (!LoxyMaterials.deviceSupportsBlur()) {
+            // no blur on this device / session: an opaque acrylic card, never black glass
+            boolean night = (getResources().getConfiguration().uiMode
+                    & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                    == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+            return night ? 0xF02C2C2E : 0xF0F2F2F7;
+        }
+        return com.android.internal.loxy.LoxyMaterial.Surface.tint(getContext(), LOXY_PLACE);
     }
 
     @Override
@@ -658,11 +675,12 @@ public class NotificationBackgroundView extends View implements Dumpable,
             // AOSP manages mBackgroundBlurDrawable itself in this configuration.
             return;
         }
-        final boolean wantGlass = LoxyMaterials.wantsBackdropBlur(LoxyMaterial.NOTIF_CARD);
+        final int loxyBlur =
+                com.android.internal.loxy.LoxyMaterial.Surface.blurPx(getContext(), LOXY_PLACE);
+        final boolean wantGlass = loxyBlur > 0 && LoxyMaterials.deviceSupportsBlur();
         if (wantGlass && mBackgroundBlurDrawable == null && getViewRootImpl() != null) {
             mBackgroundBlurDrawable = getViewRootImpl().createBackgroundBlurDrawable();
-            mBackgroundBlurDrawable.setBlurRadius(
-                    LoxyMaterials.blurRadiusPx(LoxyMaterial.NOTIF_CARD, 0));
+            mBackgroundBlurDrawable.setBlurRadius(loxyBlur);
             mBackgroundBlurDrawable.setXfermode(null);
             mBackgroundBlurDrawable.setCallback(this);
             mBackgroundBlurDrawable.setColor(loxyCardColor(mTintColor));
@@ -675,15 +693,16 @@ public class NotificationBackgroundView extends View implements Dumpable,
             mLoxyOwnsBlur = false;
             invalidate();
         } else if (wantGlass && mLoxyOwnsBlur && mBackgroundBlurDrawable != null) {
-            mBackgroundBlurDrawable.setBlurRadius(
-                    LoxyMaterials.blurRadiusPx(LoxyMaterial.NOTIF_CARD, 0));
+            mBackgroundBlurDrawable.setBlurRadius(loxyBlur);
         }
     }
 
     /** Loxy: per-app accent stripe and the 1px glass rim, drawn inside the clip. */
     private void loxyDrawDecorations(Canvas canvas) {
         final boolean accent = mLoxyAccentColor != 0;
-        final boolean rim = LoxyMaterials.wantsSpecularEdge(LoxyMaterial.NOTIF_CARD);
+        // the system edge strip (every glass object has it; shown by colour, not width)
+        final boolean rim =
+                com.android.internal.loxy.LoxyMaterial.Surface.isGlass(getContext(), LOXY_PLACE);
         if (!accent && !rim) {
             return;
         }
@@ -715,14 +734,8 @@ public class NotificationBackgroundView extends View implements Dumpable,
             canvas.restore();
         }
         if (rim) {
-            mLoxyRect.inset(0.5f, 0.5f);
-            mLoxyPath.reset();
-            mLoxyPath.addRoundRect(mLoxyRect, mCornerRadii, Path.Direction.CW);
-            mLoxyEdgePaint.setShader(new LinearGradient(0f, mLoxyRect.top, 0f, mLoxyRect.bottom,
-                    new int[] {0x73FFFFFF, 0x14FFFFFF, 0x26FFFFFF},
-                    new float[] {0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
-            mLoxyEdgePaint.setAlpha(mDrawableAlpha);
-            canvas.drawPath(mLoxyPath, mLoxyEdgePaint);
+            mLoxySurface.drawEdge(canvas, getContext(), mLoxyPath, mLoxyRect,
+                    Math.max(mCornerRadii[0], mCornerRadii[4]), mDrawableAlpha);
         }
     }
 

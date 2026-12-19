@@ -62,7 +62,7 @@ import com.android.systemui.common.ui.view.SeekBarWithIconButtonsView;
 import com.android.systemui.res.R;
 import com.android.systemui.util.settings.SecureSettings;
 
-import com.google.android.material.materialswitch.MaterialSwitch;
+import android.widget.Switch;
 
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
@@ -91,11 +91,11 @@ class WindowMagnificationSettings implements MagnificationGestureDetector.OnGest
 
     private SeekBarWithIconButtonsView mZoomSeekbar;
     private LinearLayout mAllowDiagonalScrollingView;
-    private MaterialSwitch mAllowDiagonalScrollingSwitch;
+    private Switch mAllowDiagonalScrollingSwitch;
     private LinearLayout mMagnifyKeyboardView;
-    private MaterialSwitch mMagnifyKeyboardSwitch;
+    private Switch mMagnifyKeyboardSwitch;
     private LinearLayout mMagnifyTypingView;
-    private MaterialSwitch mMagnifyTypingSwitch;
+    private Switch mMagnifyTypingSwitch;
     private LinearLayout mSettingView;
     private LinearLayout mSizeView;
     private LinearLayout mSizeButtonView;
@@ -619,7 +619,7 @@ class WindowMagnificationSettings implements MagnificationGestureDetector.OnGest
         mAllowDiagonalScrollingView =
                 (LinearLayout) mSettingView.findViewById(R.id.magnifier_horizontal_lock_view);
         mAllowDiagonalScrollingSwitch =
-                (MaterialSwitch) mSettingView.findViewById(R.id.magnifier_horizontal_lock_switch);
+                (Switch) mSettingView.findViewById(R.id.magnifier_horizontal_lock_switch);
         mAllowDiagonalScrollingSwitch.setChecked(mAllowDiagonalScrolling);
         mAllowDiagonalScrollingSwitch.setOnCheckedChangeListener(
                 (view, isChecked) -> setDiagonalScrolling(isChecked));
@@ -627,7 +627,7 @@ class WindowMagnificationSettings implements MagnificationGestureDetector.OnGest
         mMagnifyKeyboardView =
                 (LinearLayout) mSettingView.findViewById(R.id.magnifier_keyboard_view);
         mMagnifyKeyboardSwitch =
-                (MaterialSwitch) mSettingView.findViewById(R.id.magnifier_keyboard_switch);
+                (Switch) mSettingView.findViewById(R.id.magnifier_keyboard_switch);
         mMagnifyKeyboardSwitch.setChecked(isMagnifyKeyboardEnabled());
         mMagnifyKeyboardSwitch.setOnCheckedChangeListener(
                 (view, isChecked) -> setMagnifyKeyboard(isChecked));
@@ -635,7 +635,7 @@ class WindowMagnificationSettings implements MagnificationGestureDetector.OnGest
         mMagnifyTypingView =
                 (LinearLayout) mSettingView.findViewById(R.id.magnifier_typing_view);
         mMagnifyTypingSwitch =
-                (MaterialSwitch) mSettingView.findViewById(R.id.magnifier_typing_switch);
+                (Switch) mSettingView.findViewById(R.id.magnifier_typing_switch);
         mMagnifyTypingSwitch.setChecked(isMagnifyTypingEnabled());
         mMagnifyTypingSwitch.setOnCheckedChangeListener(
                 (view, isChecked) -> setMagnifyTyping(isChecked));
